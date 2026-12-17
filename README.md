@@ -304,6 +304,15 @@ Short-term, pair and momentum signals are tested on up to 10 years of prices. De
 
 Value and quality can't be tested, because free data has only about 4 years of annual reports. The tests also use today's index members, so companies that collapsed are missing, which flatters the results.
 
+### Profit and loss
+
+The **P&L** page shows how the app's real picks have done so far, as if Rp 1 million went into each one.
+
+- **Prices:** each pick is bought at the top of its buy zone on the day it was picked. It's sold at its target, its stop or its time limit, whichever comes first, after fees. Open picks are valued at the latest close.
+- **No double counting:** a stock picked several days running for the same play counts once, until that pick ends.
+- **Against the market:** each pick is compared with the IHSG's move over its own days, from the day it was picked to the day it ended, or to today if it's still open.
+- **The app's picks, not your trades:** it can't see what you actually bought, at what price or how much.
+
 ## Settings
 
 | Variable | Default | Purpose |

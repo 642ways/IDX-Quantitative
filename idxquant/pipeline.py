@@ -513,6 +513,8 @@ def track_record(snapshots: list[dict], prices: dict[str, pd.DataFrame]) -> list
                     "outcome": outcome,
                     "latest_close": None if later.empty else float(later["close"].iloc[-1]),
                     "return": None if exit_price is None else net_return(entry, exit_price),
+                    # The last day held: the exit day, or the latest day for a pick that's still open
+                    "exit_on": None if exit_date is None else exit_date.strftime("%Y-%m-%d"),
                 }
             )
     return record

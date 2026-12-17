@@ -453,6 +453,20 @@ def test_track_record_stops_at_first_level_hit():
     assert record[0]["return"] == pytest.approx((1100 * 0.9975) / (1000 * 1.0015) - 1)
 
 
+def test_track_record_notes_the_last_day_held():
+    pick = {"ticker": "AAAA", "kind": "short", "entry_high": 1000, "target": 1100, "stop": 950, "rank": 1}
+    prices = pd.DataFrame(
+        {"high": [1010.0, 1110.0, 1200.0], "low": [990.0, 1000.0, 1100.0], "close": [1000.0, 1100.0, 1190.0]},
+        index=pd.to_datetime(["2026-10-30", "2026-11-02", "2026-11-03"]),
+    )
+    closed = track_record([{"data_date": "2026-10-29", "picks": [pick]}], {"AAAA": prices})
+    assert closed[0]["exit_on"] == "2026-11-02"
+    still_open = track_record([{"data_date": "2026-10-29", "picks": [pick | {"target": 1500}]}], {"AAAA": prices})
+    assert still_open[0]["exit_on"] == "2026-11-03"
+    no_prices = track_record([{"data_date": "2026-10-29", "picks": [pick]}], {})
+    assert no_prices[0]["exit_on"] is None
+
+
 def test_snapshot_carries_backtest_equity_curves(tmp_path):
     _, snapshot = execute(tmp_path, FakeFetcher({"AAAA": frame(1)}), ["AAAA"])
     assert set(snapshot["backtest"]["equity"]) == {"short", "pair", "momentum"}

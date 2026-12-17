@@ -80,6 +80,18 @@ def test_results_has_backtest_and_track_record(store):
     assert body["track_record"] == []
 
 
+def test_results_include_profit_and_loss_against_the_ihsg(store):
+    pick = {"ticker": "AAAA", "kind": "long", "entry_high": 1000, "target": 1300, "stop": 750, "rank": 1}
+    store.save_snapshot("2026-10-29", snapshot(run_date="2026-10-29", data_date="2026-10-29", picks=[pick]))
+    days = pd.to_datetime(["2026-10-29", "2026-10-30"])
+    store.save_prices("AAAA", pd.DataFrame({column: [1000.0, 1100.0] for column in PRICE_COLUMNS}, index=days))
+    store.save_prices("^JKSE", pd.DataFrame({column: [100.0, 102.0] for column in PRICE_COLUMNS}, index=days))
+    everything = client_for(store).get("/api/results").json()["pnl"]["groups"][0]
+    assert everything["picks"] == 1
+    assert everything["avg"] == pytest.approx((1100 * 0.9975) / (1000 * 1.0015) - 1)
+    assert everything["index_avg"] == pytest.approx(0.02)
+
+
 def test_results_include_the_market_regime(store):
     store.save_snapshot("2026-10-30", snapshot(regime={"label": "Calm"}))
     assert client_for(store).get("/api/results").json()["regime"]["label"] == "Calm"

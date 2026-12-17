@@ -382,6 +382,10 @@ i.mt-rebound { background: var(--mt-rebound); }
 .tile span { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .tile b { display: block; font-size: 22px; font-weight: 600; line-height: 1.3; margin-top: 2px; }
 .tile small { display: block; color: var(--muted); font-size: 12px; }
+/* A gain or loss figure inside a tile keeps the tile's size and its own colour */
+.tile b span { display: inline; font-size: inherit; color: inherit; white-space: normal; }
+.tile b .up { color: var(--good); }
+.tile b .down { color: var(--bad); }
 
 /* What the models see */
 .mlgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 24px; align-items: start; }
