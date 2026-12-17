@@ -1769,6 +1769,83 @@ function renderResults(results) {
   drawCharts();
 }
 
+// Green for a gain, orange for a loss, so the page reads at a glance
+const gainLoss = (value) => `<span class="${value > 0 ? "up" : value < 0 ? "down" : ""}">${signedPct(value)}</span>`;
+const rupiahChange = (value) =>
+  missing(value)
+    ? DASH
+    : `<span class="${value > 0 ? "up" : value < 0 ? "down" : ""}">${value > 0 ? "+" : value < 0 ? "−" : ""}Rp ${Math.round(Math.abs(value)).toLocaleString("en-US")}</span>`;
+// Short form for a tile, such as -Rp 1.41m or +Rp 566k, so it fits on one line on a phone
+const shortRupiahChange = (value) => {
+  if (missing(value)) return DASH;
+  const size = Math.abs(value);
+  const amount = size >= 1e6 ? `${(size / 1e6).toFixed(2)}m` : `${Math.round(size / 1e3)}k`;
+  return `<span class="${value > 0 ? "up" : value < 0 ? "down" : ""}">${value > 0 ? "+" : value < 0 ? "−" : ""}Rp ${amount}</span>`;
+};
+const PNL_KINDS = { all: "All picks", ...KINDS };
+
+function pnlRow(g) {
+  return `<tr><td>${esc(PNL_KINDS[g.kind] || g.kind)}</td><td class="n">${g.picks}</td><td class="n">${g.open}</td>
+    <td class="n">${g.targets} / ${g.stops} / ${g.timeouts}</td><td class="n">${g.winners}</td>
+    <td class="n">${gainLoss(g.closed_avg)}</td><td class="n">${gainLoss(g.open_avg)}</td><td class="n"><b>${gainLoss(g.avg)}</b></td>
+    <td class="n">${signedPct(g.index_avg)}</td><td class="n">${rupiahChange(g.rupiah)}</td></tr>`;
+}
+
+function renderPnl(results) {
+  const pnl = results.pnl;
+  setNav("pnl");
+  if (!pnl.groups.length) {
+    app.innerHTML = `<h1>Profit and loss</h1><p class="note">Picks are saved each day, and their profit and loss will appear here.</p>`;
+    return;
+  }
+  const all = pnl.groups[0];
+  const stake = `Rp ${(pnl.stake / 1e6).toLocaleString("en-US")} million`;
+  const ahead = missing(all.avg) || missing(all.index_avg) ? null : all.avg - all.index_avg;
+  const openRows = pnl.open
+    .map(
+      (r) => `<tr><td>${esc(r.picked_on)}</td><td class="tk">${esc(r.ticker)}</td><td>${tag(r.kind)}</td>
+        <td class="n">${price(r.entry)}</td><td class="n">${price(r.latest_close)}</td><td class="n">${gainLoss(r.return)}</td>
+        <td class="n">${signedPct(r.index_return)}</td></tr>`,
+    )
+    .join("");
+  const closedRows = pnl.closed
+    .map(
+      (r) => `<tr><td>${esc(r.picked_on)}</td><td class="tk">${esc(r.ticker)}</td><td>${tag(r.kind)}</td>
+        <td>${esc(r.outcome)}</td><td>${esc(r.exit_on || DASH)}</td><td class="n">${gainLoss(r.return)}</td>
+        <td class="n">${signedPct(r.index_return)}</td></tr>`,
+    )
+    .join("");
+  app.innerHTML = `<h1>Profit and loss</h1>
+    <p class="sub">How the app's real picks have done so far, after fees. Each pick is bought at the top of its buy zone,
+      and open picks are valued at the latest close.</p>
+    <div class="tiles">
+      ${tile("Average per pick", gainLoss(all.avg), `${all.picks} picks since ${esc(pnl.closed.concat(pnl.open).map((r) => r.picked_on).sort()[0])}`)}
+      ${tile(`With ${stake} in each`, shortRupiahChange(all.rupiah), `on Rp ${(all.staked / 1e6).toLocaleString("en-US")} million`)}
+      ${tile("IHSG over the same days", signedPct(all.index_avg), ahead === null ? "No index data" : `Picks ${ahead >= 0 ? "ahead" : "behind"} by ${Math.abs(ahead * 100).toFixed(1)} points`)}
+      ${tile("Making money", `${all.winners} of ${all.picks}`, "after fees")}
+      ${tile("Still open", `${all.open}`, `${all.closed} closed`)}
+    </div>
+    <div class="grid">
+      <section class="panel flat full"><h2>By play</h2>
+        <table><thead><tr><th>Play</th><th class="n">Picks</th><th class="n">Open</th><th class="n">Target / stop / time</th>
+          <th class="n">Up</th><th class="n">Closed avg</th><th class="n">Open avg</th><th class="n">All avg</th>
+          <th class="n">IHSG</th><th class="n">Rp ${(pnl.stake / 1e6).toLocaleString("en-US")}m each</th></tr></thead>
+        <tbody>${pnl.groups.map(pnlRow).join("")}</tbody></table>
+        <p class="note pad">Up is how many picks are making money after fees. Each stock counts once per play until that pick ends, so a stock picked several days running isn't counted again.
+          IHSG is the index's average move over each pick's own days, a fair yardstick for whether the picks beat simply holding the market.</p>
+      </section>
+      <section class="panel flat full"><h2>Open picks, best first</h2>
+        ${openRows ? `<table><thead><tr><th>Picked</th><th>Stock</th><th>Play</th><th class="n">Bought at</th><th class="n">Latest close</th>
+          <th class="n">Now</th><th class="n">IHSG, same days</th></tr></thead><tbody>${openRows}</tbody></table>` : `<p class="note pad">No open picks.</p>`}
+      </section>
+      <section class="panel flat full"><h2>Closed picks, newest first</h2>
+        ${closedRows ? `<table><thead><tr><th>Picked</th><th>Stock</th><th>Play</th><th>Outcome</th><th>Ended</th>
+          <th class="n">Return</th><th class="n">IHSG, same days</th></tr></thead><tbody>${closedRows}</tbody></table>` : `<p class="note pad">No pick has ended yet.</p>`}
+      </section>
+    </div>
+    <p class="note">These are the app's picks, not your own trades. A few weeks of picks in one kind of market says little about the long run.</p>`;
+}
+
 function helpContent(key) {
   if (key.startsWith("topic:")) {
     const topic = helpTopics.find((item) => item.id === key.slice(6));
@@ -1877,6 +1954,8 @@ async function route() {
     } else if (hash === "#/results") {
       setNav("results");
       renderResults(await getJson("/api/results"));
+    } else if (hash === "#/pnl") {
+      renderPnl(await getJson("/api/results"));
     } else if (hash === "#/stocks") {
       setNav("stocks");
       renderStocks(today);

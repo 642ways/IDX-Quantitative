@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from idxquant import pipeline
+from idxquant import pipeline, pnl
 from idxquant.config import CONFIG
 from idxquant.factors import MIN_SECTOR_SIZE
 from idxquant.history import price_history
@@ -124,6 +124,8 @@ def results_payload(store) -> dict:
     latest = snapshots[-1] if snapshots else EMPTY
     tickers = {pick["ticker"] for snapshot in snapshots for pick in snapshot["picks"]}
     prices = {ticker: store.load_prices(ticker) for ticker in tickers}
+    record = pipeline.track_record(snapshots, prices)
+    index = store.load_prices(pipeline.INDEX_TICKER)["close"]
     return {
         "regime": latest.get("regime"),
         "market_type": latest.get("market_type"),
@@ -131,7 +133,8 @@ def results_payload(store) -> dict:
         "backtest_at": latest.get("backtest_at"),
         "models": latest.get("models"),
         "diffusion": latest.get("diffusion"),
-        "track_record": pipeline.track_record(snapshots, prices),
+        "track_record": record,
+        "pnl": pnl.summary(record, index),
         "skipped": latest.get("skipped", []),
         "universe_size": latest.get("universe_size"),
     }
