@@ -324,6 +324,9 @@ def run(store, fetcher=yahoo, now: datetime | None = None, cfg=CONFIG, stocks: p
     no_financials = sum(1 for ticker in frames if not fundamentals.get(ticker))
     if no_financials:
         warnings.append(f"{no_financials} stocks have no financial data, so they can't be long-term picks.")
+    with_financials = [fundamentals[ticker] for ticker in frames if fundamentals.get(ticker)]
+    if with_financials and all(funda.get("eps") is None for funda in with_financials):
+        warnings.append("No stock has earnings per share from Yahoo today, so there's no PE and no long-term picks.")
     usdidr = fetcher.fetch_usdidr()
     if usdidr is None:
         warnings.append("No USD/IDR rate today, so US dollar reporters have no PE or PBV.")

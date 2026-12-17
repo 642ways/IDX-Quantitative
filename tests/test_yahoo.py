@@ -77,6 +77,46 @@ def test_fundamentals_keep_each_year_aligned(monkeypatch):
     assert history[1]["eps"] == 2.0
 
 
+def test_eps_is_worked_out_when_yahoo_sends_none(monkeypatch):
+    # From 2 December 2026 Yahoo returned empty EPS series for every IDX stock
+    series = {
+        "annualNetIncome": [point("2024-12-31", 1000.0), point("2025-12-31", 1500.0)],
+        "annualOrdinarySharesNumber": [point("2024-12-31", 10.0), point("2025-12-31", 12.0)],
+        "annualDilutedEPS": [],
+        "annualBasicEPS": [],
+    }
+    monkeypatch.setattr(yahoo, "_timeseries", lambda symbol: series)
+    monkeypatch.setattr(yahoo, "_dividends", lambda symbol: pd.Series(dtype=float))
+    funda = yahoo.fetch_fundamentals("BBCA")
+    assert funda["eps"] == 125.0
+    assert [row["eps"] for row in funda["history"]] == [100.0, 125.0]
+
+
+def test_eps_isnt_worked_out_from_another_years_shares(monkeypatch):
+    series = {
+        "annualNetIncome": [point("2024-12-31", 1000.0), point("2025-12-31", 1500.0)],
+        "annualOrdinarySharesNumber": [point("2024-12-31", 10.0)],
+    }
+    monkeypatch.setattr(yahoo, "_timeseries", lambda symbol: series)
+    monkeypatch.setattr(yahoo, "_dividends", lambda symbol: pd.Series(dtype=float))
+    funda = yahoo.fetch_fundamentals("BBCA")
+    assert funda["eps"] is None
+    assert [row["eps"] for row in funda["history"]] == [100.0, None]
+
+
+def test_yahoos_own_eps_wins_over_the_worked_out_one(monkeypatch):
+    series = {
+        "annualNetIncome": [point("2025-12-31", 1500.0)],
+        "annualOrdinarySharesNumber": [point("2025-12-31", 12.0)],
+        "annualDilutedEPS": [point("2025-12-31", 120.0)],
+    }
+    monkeypatch.setattr(yahoo, "_timeseries", lambda symbol: series)
+    monkeypatch.setattr(yahoo, "_dividends", lambda symbol: pd.Series(dtype=float))
+    funda = yahoo.fetch_fundamentals("BBCA")
+    assert funda["eps"] == 120.0
+    assert funda["history"][0]["eps"] == 120.0
+
+
 def test_fetch_usdidr_history_uses_the_rate_symbol(monkeypatch):
     seen = {}
 
