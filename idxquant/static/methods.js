@@ -17,7 +17,7 @@ function methodTopics(cfg) {
           means: "How many rupiah you pay for each rupiah of yearly profit.",
           formula: "PE = closing price / earnings per share",
           read: "Lower is cheaper. For example, Rp 5,000 with earnings of Rp 500 per share gives a PE of 10. Compare it with the sector median shown beside it.",
-          caution: "It uses the latest annual report, so earnings can be over a year old. Zero or negative earnings show a dash.",
+          caution: "It uses the latest annual report, so earnings can be over a year old. Zero or negative earnings show a dash. Yahoo stopped sending earnings per share in December 2026, so it's net income / shares from the same report.",
         },
         {
           name: "PBV (price to book value)",

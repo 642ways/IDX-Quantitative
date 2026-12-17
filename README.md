@@ -72,7 +72,7 @@ Figures use today's close and the latest annual report. US dollar reporters are 
 
 | Figure | How it's calculated |
 |---|---|
-| PE | Close / earnings per share. Blank if earnings are zero or negative. |
+| PE | Close / earnings per share. Blank if earnings are zero or negative. Yahoo stopped sending earnings per share in December 2026, so it's worked out as net income / shares from the same report. |
 | PBV | Close / (equity / shares). Blank if equity is negative. |
 | P/S | Market cap / revenue |
 | EV/EBITDA | (Market cap + debt - cash) / EBITDA |

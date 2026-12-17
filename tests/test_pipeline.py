@@ -149,6 +149,23 @@ def test_missing_financials_raise_a_warning(tmp_path):
     assert any("financial data" in warning for warning in snapshot["warnings"])
 
 
+def no_eps(ticker):
+    return {"as_of": "2025-12-31", "currency": "IDR", "eps": None, "equity": 1e12, "shares": 1e9, "net_income_history": [1e11]}
+
+
+def test_financials_without_any_eps_raise_a_warning(tmp_path):
+    # Yahoo dropped EPS for every stock on 2 December 2026, which silently ended all long-term picks
+    funda = {"AAAA": no_eps("AAAA"), "BBBB": no_eps("BBBB")}
+    _, snapshot = execute(tmp_path, FakeFetcher({"AAAA": frame(1), "BBBB": frame(2)}, funda), ["AAAA", "BBBB"])
+    assert any("earnings per share" in warning for warning in snapshot["warnings"])
+
+
+def test_financials_with_eps_raise_no_eps_warning(tmp_path):
+    funda = {"AAAA": no_eps("AAAA") | {"eps": 100.0}, "BBBB": no_eps("BBBB")}
+    _, snapshot = execute(tmp_path, FakeFetcher({"AAAA": frame(1), "BBBB": frame(2)}, funda), ["AAAA", "BBBB"])
+    assert not any("earnings per share" in warning for warning in snapshot["warnings"])
+
+
 def test_all_fetches_failing_keeps_last_snapshot(tmp_path):
     funda = {"AAAA": {"as_of": "2025-12-31", "currency": "IDR", "eps": 100.0, "equity": 1e12, "shares": 1e9}}
     store, first = execute(tmp_path, FakeFetcher({"AAAA": frame(1)}, funda), ["AAAA"])
