@@ -9,6 +9,7 @@ import pytest
 from idxquant.config import CONFIG
 from idxquant.pipeline import drop_partial_bar, needs_refresh, run, track_record, tradable
 from idxquant.store import Store
+from idxquant.yahoo import YEAR_FIELDS
 
 WIB = timezone(timedelta(hours=7))
 FRIDAY_EVENING = datetime(2026, 10, 30, 18, 0, tzinfo=WIB)
@@ -591,3 +592,23 @@ def test_yahoo_lag_retries_start_at_1620_wib():
     tuesday = datetime(2026, 11, 3, 16, 40, tzinfo=WIB)
     ran = {"ran_at": tuesday.replace(minute=25).isoformat(), "data_date": "2026-11-02"}
     assert needs_refresh(tuesday, ran)
+
+
+def with_history(**missing):
+    latest = {"as_of": "2025-12-31", "eps": 100.0} | dict.fromkeys(YEAR_FIELDS, 1e11) | missing
+    return no_eps("AAAA") | {"eps": 100.0, "history": [latest]}
+
+
+def test_a_field_blank_for_every_stock_raises_a_warning(tmp_path):
+    prices = {"AAAA": frame(1), "BBBB": frame(3)}
+    broken = {ticker: with_history(revenue=None, ebitda=None) for ticker in prices}
+    _, snapshot = execute(tmp_path, FakeFetcher(prices, broken), list(prices))
+    assert any("revenue, ebitda" in warning for warning in snapshot["warnings"])
+
+
+def test_a_field_blank_for_only_some_stocks_raises_no_warning(tmp_path):
+    prices = {"AAAA": frame(1), "BBBB": frame(3)}
+    funda = {"AAAA": with_history(gross_profit=None), "BBBB": with_history()}
+    _, snapshot = execute(tmp_path, FakeFetcher(prices, funda), list(prices))
+    assert set(snapshot["stocks"]) == set(prices)
+    assert not any("for any stock" in warning for warning in snapshot["warnings"])
