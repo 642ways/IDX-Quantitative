@@ -15,6 +15,14 @@ class Config:
     # Factor engine
     factor_top_pct: float = 0.20
     max_fundamental_age_days: int = 548
+    # Discounted cash flow
+    # Indonesia's 10-year yield less its default risk (about 6.5%), plus an equity risk premium of about 6.7%.
+    # Checked December 2026. Revisit when bond yields move by a point or more.
+    dcf_discount: float = 0.13
+    dcf_terminal_growth: float = 0.04  # Growth after year 10, a little above Bank Indonesia's inflation target
+    dcf_growth_cap: float = 0.08  # Nothing outgrows the whole economy for long
+    dcf_discount_step: float = 0.01  # The low and high values move the discount rate and growth by these much
+    dcf_growth_step: float = 0.02
     # Stat arb
     pair_pvalue: float = 0.05
     pair_hl_min: float = 3

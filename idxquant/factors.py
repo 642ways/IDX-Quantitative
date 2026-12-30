@@ -41,7 +41,7 @@ TRADING_DAYS_PER_YEAR = 252
 TRADING_DAYS_PER_MONTH = 21
 
 
-def _rate_to_idr(currency: str | None, usdidr: float | None) -> float | None:
+def rate_to_idr(currency: str | None, usdidr: float | None) -> float | None:
     if currency == "IDR":
         return 1.0
     if currency == "USD":
@@ -111,7 +111,7 @@ def valuation(
 
     today = today or date.today()
     age = (today - date.fromisoformat(f["as_of"])).days
-    rate = _rate_to_idr(f.get("currency"), usdidr)
+    rate = rate_to_idr(f.get("currency"), usdidr)
     eps, equity, shares = f.get("eps"), f.get("equity"), f.get("shares")
     history = f.get("net_income_history") or []
     income = history[-1] if history else None
@@ -139,7 +139,7 @@ def valuation(
 def valuation_history(closes: pd.Series, f: dict | None, usdidr: float | None) -> list[dict]:
     """Each annual report valued at the price on its own date, oldest first."""
     years = (f or {}).get("history") or []
-    rate = _rate_to_idr((f or {}).get("currency"), usdidr)
+    rate = rate_to_idr((f or {}).get("currency"), usdidr)
     in_idr = lambda value: value * rate if value is not None and rate else None
     rows = []
     for year in years:

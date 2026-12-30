@@ -91,6 +91,24 @@ Figures use today's close and the latest annual report. US dollar reporters are 
 
 EV/EBITDA, free cash flow yield, net debt to EBITDA, current ratio and interest cover don't apply to banks and finance companies, so they show a dash. Sector medians need at least 3 stocks with a usable value.
 
+### DCF fair value
+
+Each stock page estimates what the company's future cash is worth today, as a low, base and high value. It's for information only and doesn't change the picks or their targets.
+
+| Part | How it's set |
+|---|---|
+| Cash | Free cash flow per share, from the middle year of up to 4 reports (with 4, the midpoint of the middle two), so one commodity boom doesn't set the value. Needs at least 3 years. |
+| Interest | Taken off when it's booked under financing, or when Yahoo doesn't say where it was paid. Otherwise it's already out of free cash flow. |
+| Other owners | Only the shareholders' part of group profit counts. For Astra that's about 82%. |
+| Banks and finance | Dividends over the last 365 days instead, because a bank's cash flow is mostly customers' deposits moving. |
+| Growth | ROE x (1 - payout ratio), between 0% and 8%, for 5 years. It then eases to 4% by year 10 and stays there. |
+| Discount rate | 13% for every company: Indonesia's 10-year yield less its default risk (about 6.5%) plus an equity risk premium of about 6.7%, as of December 2026. |
+| Low and high | Discount rate 1 point and growth 2 points worse or better. |
+
+- **No value:** a stock with negative free cash flow in a normal year, too little history or an out-of-date report shows the reason instead.
+- **Weak values are flagged:** the page warns when cash flow and profit are far apart, when the company made a loss, and for coal, metals and energy, because mines and wells run out.
+- **Untested:** free data has too few years of reports to check these values against what prices did next.
+
 ### Factor scores
 
 Each score is a percentile from 0 to 100, so 85 means the stock beats about 85% of the list.
