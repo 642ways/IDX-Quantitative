@@ -276,6 +276,12 @@ def _fair_values(records, fundamentals, usdidr, warnings, cfg) -> dict[str, dict
         return {}
 
 
+def _blank_fields(reports: list[dict]) -> list[str]:
+    """Yearly figures no stock has. Yahoo sometimes drops one for the whole exchange without any error."""
+    latest = [report["history"][-1] for report in reports if report.get("history")]
+    return [name.replace("_", " ") for name in yahoo.YEAR_FIELDS if latest and all(year.get(name) is None for year in latest)]
+
+
 def _failed_run(previous: dict | None, message: str, now: datetime) -> dict:
     base = previous or {
         "run_date": None,
@@ -339,6 +345,9 @@ def run(store, fetcher=yahoo, now: datetime | None = None, cfg=CONFIG, stocks: p
     with_financials = [fundamentals[ticker] for ticker in frames if fundamentals.get(ticker)]
     if with_financials and all(funda.get("eps") is None for funda in with_financials):
         warnings.append("No stock has earnings per share from Yahoo today, so there's no PE and no long-term picks.")
+    blank = _blank_fields(with_financials)
+    if blank:
+        warnings.append(f"Yahoo sent no {', '.join(blank)} for any stock, so figures that use them are blank.")
     usdidr = fetcher.fetch_usdidr()
     if usdidr is None:
         warnings.append("No USD/IDR rate today, so US dollar reporters have no PE or PBV.")

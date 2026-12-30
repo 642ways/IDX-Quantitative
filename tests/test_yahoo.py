@@ -200,3 +200,27 @@ def test_history_keeps_what_the_dcf_needs(monkeypatch):
     assert latest["net_income_all"] == 100.0
     assert latest["interest_paid_financing"] == -20.0
     assert latest["interest_paid_operating"] == -7.0
+
+
+def latest_year(monkeypatch, **series):
+    """The newest year in the history when Yahoo sends these series, one value each."""
+    sent = {name: [point("2025-12-31", value)] for name, value in ({"annualNetIncome": 10.0} | series).items()}
+    monkeypatch.setattr(yahoo, "_timeseries", lambda symbol: sent)
+    monkeypatch.setattr(yahoo, "_dividends", lambda symbol: pd.Series(dtype=float))
+    return yahoo.fetch_fundamentals("ASII")["history"][-1]
+
+
+def test_operating_revenue_fills_in_for_missing_revenue(monkeypatch):
+    # From 8 December 2026 Yahoo sent no total revenue or EBITDA for any IDX stock
+    assert latest_year(monkeypatch, annualOperatingRevenue=95.0)["revenue"] == 95.0
+    assert latest_year(monkeypatch, annualOperatingRevenue=95.0, annualTotalRevenue=100.0)["revenue"] == 100.0
+
+
+def test_normalised_ebitda_with_unusual_items_fills_in_for_missing_ebitda(monkeypatch):
+    assert latest_year(monkeypatch, annualNormalizedEBITDA=50.0, annualTotalUnusualItems=-8.0)["ebitda"] == 42.0
+    assert latest_year(monkeypatch, annualNormalizedEBITDA=50.0)["ebitda"] == 50.0
+    assert latest_year(monkeypatch, annualNormalizedEBITDA=50.0, annualEBITDA=41.0)["ebitda"] == 41.0
+
+
+def test_the_fill_in_series_are_asked_for():
+    assert {"annualOperatingRevenue", "annualNormalizedEBITDA", "annualTotalUnusualItems"} <= set(yahoo.FIELDS)

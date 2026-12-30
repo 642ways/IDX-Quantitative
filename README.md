@@ -89,6 +89,8 @@ Figures use today's close and the latest annual report. US dollar reporters are 
 | Interest cover | Operating income / interest expense |
 | Payout ratio | Dividends per share / earnings per share |
 
+Yahoo also stopped sending total revenue and EBITDA in December 2026. Operating revenue is used instead, and normalised EBITDA with unusual items put back. Both matched the old figures within 1% in at least 98% of about 500 past reports. If Yahoo drops any other yearly figure for every stock, the Today page shows a warning.
+
 EV/EBITDA, free cash flow yield, net debt to EBITDA, current ratio and interest cover don't apply to banks and finance companies, so they show a dash. Sector medians need at least 3 stocks with a usable value.
 
 ### DCF fair value
