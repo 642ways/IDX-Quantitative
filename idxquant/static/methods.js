@@ -139,6 +139,13 @@ function methodTopics(cfg) {
           caution: "It's a rough screen for steady companies, and suits asset-light or fast-growing ones poorly. It doesn't affect the picks.",
         },
         {
+          name: "DCF fair value",
+          means: "What the cash a company makes for its shareholders is worth today. DCF is short for discounted cash flow.",
+          formula: `Cash = free cash flow - interest not yet taken off, times the shareholders' part of profit, per share\n  (middle year of up to 4 reports. Banks and finance: dividends over the last 365 days)\nGrowth = ROE x (1 - payout ratio), from 0% to ${percent(cfg.dcf_growth_cap)}\nFair value = 10 years of growing cash + everything after, each discounted at ${percent(cfg.dcf_discount)} a year\n  (growth eases to ${percent(cfg.dcf_terminal_growth)} from year 6 to 10, and stays there)\nLow and high = discount rate ${cfg.dcf_discount_step * 100} point and growth ${cfg.dcf_growth_step * 100} points worse or better`,
+          read: "A price below the whole range looks cheap on this measure, and above it looks expensive. Inside the range, it says little.",
+          caution: "Small changes in the rate or growth move it a lot. Every company gets the same discount rate, though risky ones deserve a higher one. It suits steady companies best, and miners, property developers and fast growers poorly. It hasn't been tested against past prices, and it doesn't affect the picks.",
+        },
+        {
           name: "Yearly history",
           means: "How the company and its valuation changed year by year.",
           formula: "Each annual report is valued at the closing price on its own report date\nPE = that price / that year's EPS\nPBV = that price / that year's book value per share",

@@ -8,7 +8,7 @@ import zlib
 import numpy as np
 import pandas as pd
 
-from idxquant import backtest, clusters, concentration, diffusion, events, factors, learn, montecarlo, news, pairs, plays, regimes, universe, yahoo
+from idxquant import backtest, clusters, concentration, dcf, diffusion, events, factors, learn, montecarlo, news, pairs, plays, regimes, universe, yahoo
 from idxquant.config import CONFIG
 from idxquant.sectors import rotation as sector_rotation
 from idxquant.trading import net_return
@@ -264,6 +264,18 @@ def _diffusion(store, frames, sectors, stock_pages, data_date, warnings, cfg) ->
         return None
 
 
+def _fair_values(records, fundamentals, usdidr, warnings, cfg) -> dict[str, dict]:
+    """Each stock's discounted cash flow value. It's extra information, so the picks go out without it if it fails."""
+    try:
+        return {
+            ticker: dcf.fair_value(fundamentals.get(ticker), record, record["close"], usdidr, record["sector"], cfg)
+            for ticker, record in records.items()
+        }
+    except Exception:
+        warnings.append("The DCF calculation failed today, so stock pages have no DCF fair value.")
+        return {}
+
+
 def _blank_fields(reports: list[dict]) -> list[str]:
     """Yearly figures no stock has. Yahoo sometimes drops one for the whole exchange without any error."""
     latest = [report["history"][-1] for report in reports if report.get("history")]
@@ -404,6 +416,7 @@ def run(store, fetcher=yahoo, now: datetime | None = None, cfg=CONFIG, stocks: p
     ]
     overlap = concentration.check(picks, frames, sectors, cfg)
 
+    fair_values = _fair_values(records_by_ticker, fundamentals, usdidr, warnings, cfg)
     stock_pages = {}
     for ticker, record in records_by_ticker.items():
         stock_pages[ticker] = {
@@ -413,6 +426,7 @@ def run(store, fetcher=yahoo, now: datetime | None = None, cfg=CONFIG, stocks: p
             "close": record["close"],
             "valuation": {key: record[key] for key in factors.VALUATION_FIELDS},
             "years": factors.valuation_history(frames[ticker]["close"], fundamentals.get(ticker), usdidr),
+            "dcf": _clean(fair_values.get(ticker)),
             "sector_medians": medians[record["sector"]],
             "scores": {
                 "value": record["value"],

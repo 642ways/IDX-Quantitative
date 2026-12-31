@@ -979,6 +979,7 @@ function renderStock(stock, today) {
       </section>
       ${yearly}
       ${valuationDetails(stock, dated, today)}
+      ${dcfPanel(stock)}
       ${stock.plays.map(chartSection).join("")}
       <section class="panel flat full"><h2>Statistical arbitrage with other stocks${topicHelp("arbitrage", "statistical arbitrage")}</h2>${pairs}</section>
     </div>`;
@@ -1223,6 +1224,42 @@ function peerStrips(stock, today) {
   return `<div class="peers">${rows}
       <p class="note">Against ${peers.length} other ${esc(stock.sector)} stocks. Grey dots are peers, the upright line is the sector median and blue is ${esc(stock.ticker)}. Hover a dot for its figure.</p>
     </div>`;
+}
+
+const RUNS_OUT = new Set(["Coal", "Metals", "Energy"]);
+
+// Reasons to trust this stock's fair value less than usual
+function dcfWarnings(stock) {
+  const d = stock.dcf;
+  const eps = stock.valuation.eps_idr;
+  const found = [];
+  if (d.method === "cash") {
+    if (missing(eps) || eps <= 0) found.push("The company made a loss last year, so its past cash flow may not last.");
+    else if (d.cash > eps * 2 || d.cash < eps / 2)
+      found.push(`Its free cash flow (${rupiah(d.cash)} a share) and its profit (${rupiah(eps)}) are far apart, so one of them isn't a normal year. Treat this value as weak.`);
+  }
+  if (RUNS_OUT.has(stock.sector)) found.push("The sum assumes cash keeps coming forever, but mines and wells run out and commodity prices swing.");
+  return found.map((text) => `<p class="eventwarn">${text}</p>`).join("");
+}
+
+function dcfPanel(stock) {
+  const d = stock.dcf;
+  const heading = `<h2>Fair value from cash flow (DCF)${help("DCF fair value")}</h2>`;
+  if (!d) return "";
+  if (missing(d.base)) return `<section class="panel full">${heading}<p class="note">No DCF value for this stock. ${esc(d.reason)}</p></section>`;
+  const gap = `${pct(Math.abs(d.upside), 0)} ${d.upside >= 0 ? "above" : "below"} today's price`;
+  const cash = d.method === "dividends" ? "Dividends over the last 12 months" : "Middle year of the last 4 reports";
+  return `<section class="panel full">${heading}${dcfWarnings(stock)}
+      <div class="eventgrid">
+        ${tile("Fair value", rupiah(Math.round(d.base)), gap)}
+        ${tile("Low to high", `${price(d.low)} to ${price(d.high)}`, "If growth and rates turn out worse or better")}
+        ${tile(d.method === "dividends" ? "Dividends a share" : "Free cash a share", rupiah(d.cash), cash)}
+        ${tile("Growth used", pct(d.growth), `For 5 years, then easing to ${pct(settings.dcf_terminal_growth, 0)}`)}
+        ${tile("Discount rate", pct(settings.dcf_discount, 0), "The yearly return a buyer should ask for")}
+        ${tile("After year 10", pct(d.later_share, 0), "Share of the value, and the hardest part to know")}
+      </div>
+      <p class="note">An estimate for information only. It doesn't change the picks or their targets.</p>
+    </section>`;
 }
 
 function valuationDetails(stock, dated, today) {

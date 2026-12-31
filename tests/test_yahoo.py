@@ -187,6 +187,21 @@ def test_earnings_dates_are_read_in_jakarta_time(monkeypatch):
     assert yahoo._earnings_dates("BBCA.JK") == ["2026-10-27"]
 
 
+def test_history_keeps_what_the_dcf_needs(monkeypatch):
+    series = {
+        "annualNetIncome": [point("2025-12-31", 80.0)],
+        "annualNetIncomeIncludingNoncontrollingInterests": [point("2025-12-31", 100.0)],
+        "annualInterestPaidCFF": [point("2025-12-31", -20.0)],
+        "annualInterestPaidDirect": [point("2025-12-31", -7.0)],
+    }
+    monkeypatch.setattr(yahoo, "_timeseries", lambda symbol: series)
+    monkeypatch.setattr(yahoo, "_dividends", lambda symbol: pd.Series(dtype=float))
+    latest = yahoo.fetch_fundamentals("ASII")["history"][0]
+    assert latest["net_income_all"] == 100.0
+    assert latest["interest_paid_financing"] == -20.0
+    assert latest["interest_paid_operating"] == -7.0
+
+
 def latest_year(monkeypatch, **series):
     """The newest year in the history when Yahoo sends these series, one value each."""
     sent = {name: [point("2025-12-31", value)] for name, value in ({"annualNetIncome": 10.0} | series).items()}

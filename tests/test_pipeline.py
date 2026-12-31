@@ -594,6 +594,25 @@ def test_yahoo_lag_retries_start_at_1620_wib():
     assert needs_refresh(tuesday, ran)
 
 
+def test_stock_page_carries_a_dcf_that_doesnt_change_the_picks(tmp_path, monkeypatch):
+    years = [{"as_of": f"{y}-12-31", "net_income": 1e11, "free_cash_flow": 1e11} for y in (2023, 2024, 2025)]
+    funda = {"AAAA": no_eps("AAAA") | {"eps": 100.0, "dividends_ttm": 50.0, "history": years}}
+    fetcher = FakeFetcher({"AAAA": frame(1), "BBBB": frame(2, breakout=True)}, funda)
+    # BBBB is first in the list, so AAAA falls in the Coal sector rather than Banks
+    _, snapshot = execute(tmp_path, fetcher, ["BBBB", "AAAA"])
+    assert snapshot["stocks"]["AAAA"]["dcf"]["cash"] == pytest.approx(100.0)
+    assert snapshot["stocks"]["BBBB"]["dcf"]["base"] is None
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("no value")
+
+    monkeypatch.setattr("idxquant.pipeline.dcf.fair_value", broken)
+    _, without = execute(tmp_path / "again", fetcher, ["BBBB", "AAAA"])
+    assert without["picks"] == snapshot["picks"]
+    assert without["stocks"]["AAAA"]["dcf"] is None
+    assert any("DCF" in warning for warning in without["warnings"])
+
+
 def with_history(**missing):
     latest = {"as_of": "2025-12-31", "eps": 100.0} | dict.fromkeys(YEAR_FIELDS, 1e11) | missing
     return no_eps("AAAA") | {"eps": 100.0, "history": [latest]}

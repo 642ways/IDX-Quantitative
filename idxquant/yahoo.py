@@ -23,6 +23,9 @@ YEAR_FIELDS = {
     "interest_expense": "annualInterestExpense",
     "total_debt": "annualTotalDebt",
     "net_income": "annualNetIncome",
+    "net_income_all": "annualNetIncomeIncludingNoncontrollingInterests",
+    "interest_paid_financing": "annualInterestPaidCFF",
+    "interest_paid_operating": "annualInterestPaidDirect",
     "equity": "annualStockholdersEquity",
     "shares": "annualOrdinarySharesNumber",
 }
