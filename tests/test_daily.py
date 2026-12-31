@@ -67,3 +67,19 @@ def test_a_scheduled_run_after_midnight_still_catches_up(tmp_path):
     late = FRIDAY_EVENING + timedelta(hours=8)  # 02:00 WIB on Saturday, as when GitHub starts a run hours late
     assert run_scheduled(tmp_path, FakeFetcher({"AAAA": frame(1)}), late) == 0
     assert today(tmp_path)["data_date"] == "2026-10-30"
+
+
+def test_a_refresh_asks_for_alerts_from_the_last_saved_day_to_the_new_one(tmp_path, monkeypatch, capsys):
+    asked = []
+    monkeypatch.setattr("idxquant.daily.alerts.notify", lambda record, since, until, env: asked.append((since, until)) or "Sent.")
+    run_daily(tmp_path, FakeFetcher({"AAAA": frame(1).iloc[:-1]}), now=FRIDAY_EVENING - timedelta(days=1))
+    run_daily(tmp_path, FakeFetcher({"AAAA": frame(1)}))
+    assert asked == [(None, "2026-10-29"), ("2026-10-29", "2026-10-30")]
+    assert "Sent." in capsys.readouterr().out
+
+
+def test_a_failed_refresh_sends_no_alert(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr("idxquant.daily.alerts.notify", lambda *args: asked.append(args))
+    run_daily(tmp_path, FakeFetcher({}))
+    assert asked == []

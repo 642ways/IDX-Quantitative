@@ -62,6 +62,10 @@ jobs:
       - name: Refresh and build the site
         id: refresh
         continue-on-error: true
+        env:
+          # Optional: with both set, a Telegram message goes out when a pick hits its target, stop or time limit
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python -m idxquant.daily --data data/idxquant.sqlite --out site ${{ (github.event_name == 'schedule' || inputs.if_due) && '--if-due' || '' }}
 
       - name: Check whether anything changed

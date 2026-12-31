@@ -7,6 +7,8 @@ from idxquant.factors import FINANCIAL_SECTORS, rate_to_idr
 GROWTH_YEARS = 5  # Years at the full growth rate
 FADE_YEARS = 5  # Years sliding from there to the long-run rate
 MIN_YEARS = 3
+RUNS_OUT = {"Coal", "Metals", "Energy"}  # Mines and wells empty, so cash that lasts forever is too kind to them
+IMPLIED_LIMIT = 0.5  # Growth the price needs is only searched for between -50% and +50% a year
 
 
 def present_value(cash: float, growth: float, discount: float, terminal: float) -> tuple[float, float]:
@@ -19,6 +21,29 @@ def present_value(cash: float, growth: float, discount: float, terminal: float) 
         total += cash * factor
     later = cash * (1 + terminal) / (discount - terminal) * factor
     return total + later, later / (total + later)
+
+
+def implied_growth(cash: float, price: float, cfg=CONFIG) -> float | None:
+    """The sum run backwards: the yearly growth over the first years that would make the value equal the price."""
+    worth = lambda growth: present_value(cash, growth, cfg.dcf_discount, cfg.dcf_terminal_growth)[0]
+    low, high = -IMPLIED_LIMIT, IMPLIED_LIMIT
+    if not worth(low) <= price <= worth(high):
+        return None
+    for _ in range(50):  # More growth is always worth more, so halving the gap closes in on the answer
+        middle = (low + high) / 2
+        low, high = (middle, high) if worth(middle) < price else (low, middle)
+    return (low + high) / 2
+
+
+def _doubts(cash: float, eps: float | None, method: str, sector: str) -> list[str]:
+    """Reasons to trust this value less than usual."""
+    found = []
+    if method == "cash" and eps is not None:
+        if eps <= 0:
+            found.append("loss")
+        elif cash > eps * 2 or cash < eps / 2:
+            found.append("mismatch")
+    return found + (["runs_out"] if sector in RUNS_OUT else [])
 
 
 def _shareholders_part(years: list[dict]) -> float:
@@ -63,7 +88,8 @@ def _growth(figures: dict, cfg) -> float:
 def fair_value(funda: dict | None, figures: dict, close: float, usdidr: float | None, sector: str, cfg=CONFIG) -> dict:
     """Low, base and high value per share. When there's no value, `reason` says why."""
     method = "dividends" if sector in FINANCIAL_SECTORS else "cash"
-    result = dict.fromkeys(("cash", "growth", "low", "base", "high", "upside", "later_share", "reason")) | {"method": method}
+    result = dict.fromkeys(("cash", "growth", "low", "base", "high", "upside", "position", "implied_growth", "later_share", "reason"))
+    result |= {"method": method, "doubts": []}
     if not funda:
         return result | {"reason": "There's no financial data for it."}
     if figures.get("stale"):
@@ -80,12 +106,17 @@ def fair_value(funda: dict | None, figures: dict, close: float, usdidr: float | 
     growth = _growth(figures, cfg)
     value = lambda growth_step, rate_step: present_value(cash, growth + growth_step, cfg.dcf_discount + rate_step, cfg.dcf_terminal_growth)
     base, later_share = value(0, 0)
+    low = value(-cfg.dcf_growth_step, cfg.dcf_discount_step)[0]
+    high = value(cfg.dcf_growth_step, -cfg.dcf_discount_step)[0]
     return result | {
         "cash": cash,
         "growth": growth,
-        "low": value(-cfg.dcf_growth_step, cfg.dcf_discount_step)[0],
+        "low": low,
         "base": base,
-        "high": value(cfg.dcf_growth_step, -cfg.dcf_discount_step)[0],
+        "high": high,
         "upside": base / close - 1,
+        "position": "below" if close < low else "above" if close > high else "inside",
+        "implied_growth": implied_growth(cash, close, cfg),
+        "doubts": _doubts(cash, figures.get("eps_idr"), method, sector),
         "later_share": later_share,
     }

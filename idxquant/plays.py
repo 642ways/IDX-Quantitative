@@ -80,7 +80,12 @@ def short_play(ohlcv: pd.DataFrame, *, ticker: str, cfg=CONFIG) -> Play | None:
     heavy_volume = ohlcv["volume"].iloc[-1] > earlier["volume"].mean()
     if not (in_trend and new_high and heavy_volume):
         return None
+    return short_levels(ohlcv, ticker, "New 20-day high on above-average volume", cfg)
 
+
+def short_levels(ohlcv: pd.DataFrame, ticker: str, reason: str, cfg=CONFIG) -> Play | None:
+    """The short-term entry, target, stop and time limit from the latest close, whether or not there's a signal."""
+    close = float(ohlcv["close"].iloc[-1])
     value = atr(ohlcv)
     return _build(
         ticker,
@@ -90,7 +95,7 @@ def short_play(ohlcv: pd.DataFrame, *, ticker: str, cfg=CONFIG) -> Play | None:
         round_tick(close + cfg.short_target_atr * value, "down"),
         round_tick(close - cfg.short_stop_atr * value, "down"),
         cfg.short_days,
-        "New 20-day high on above-average volume",
+        reason,
         cfg.min_up_other,
         cfg=cfg,
     )

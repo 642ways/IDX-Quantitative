@@ -142,8 +142,15 @@ function methodTopics(cfg) {
           name: "DCF fair value",
           means: "What the cash a company makes for its shareholders is worth today. DCF is short for discounted cash flow.",
           formula: `Cash = free cash flow - interest not yet taken off, times the shareholders' part of profit, per share\n  (middle year of up to 4 reports. Banks and finance: dividends over the last 365 days)\nGrowth = ROE x (1 - payout ratio), from 0% to ${percent(cfg.dcf_growth_cap)}\nFair value = 10 years of growing cash + everything after, each discounted at ${percent(cfg.dcf_discount)} a year\n  (growth eases to ${percent(cfg.dcf_terminal_growth)} from year 6 to 10, and stays there)\nLow and high = discount rate ${cfg.dcf_discount_step * 100} point and growth ${cfg.dcf_growth_step * 100} points worse or better`,
-          read: "A price below the whole range looks cheap on this measure, and above it looks expensive. Inside the range, it says little.",
+          read: "A price below the whole range looks cheap on this measure, and above it looks expensive. Inside the range, it says little. The gap on the Stocks page is how far the base value sits above or below the price, and Weak marks a value the stock's page warns about.",
           caution: "Small changes in the rate or growth move it a lot. Every company gets the same discount rate, though risky ones deserve a higher one. It suits steady companies best, and miners, property developers and fast growers poorly. It hasn't been tested against past prices, and it doesn't affect the picks.",
+        },
+        {
+          name: "Growth the price needs",
+          means: "The DCF run backwards. Instead of guessing growth to get a value, it finds the growth that makes the value equal today's price.",
+          formula: "Same cash, discount rate and long-run growth as the DCF fair value\nFind the yearly growth for the first 5 years where fair value = today's price\nSearched from -50% to +50% a year",
+          read: "Ask whether the company can really grow that fast. If the price needs less than the company has managed, it isn't asking for much. A minus sign means the price is fine even if cash shrinks.",
+          caution: "It leans on the same cash figure as the DCF, so a weak estimate there makes this weak too. A very negative number is often a sign that the market expects the cash to run out, not that the stock is a bargain.",
         },
         {
           name: "Yearly history",
@@ -412,6 +419,13 @@ function methodTopics(cfg) {
       intro: "Checks that don't change the picks but can change how you buy them: how much today's picks overlap, what's coming up for each stock, what the news says, and where each sector is heading.",
       items: [
         {
+          name: "Checklist",
+          means: "What the app already knows about a stock, in one list on its page.",
+          formula: `Setup today, and how that kind of play did in testing\nPrice against the DCF range\nML odds, for a long-term play when the model has a tested edge\nNext earnings report: careful within ${cfg.event_warn_days} days\nNews tone, overlap with other picks, market stress\nLeaders that fell, and out-of-date financials, only when they apply`,
+          read: "Read the ones marked Careful first and decide whether each matters to you. Neutral means it says little either way or couldn't be checked.",
+          caution: "It doesn't add up to a score. Some items matter far more than others, several overlap, and it doesn't know your money, your other holdings or your plans.",
+        },
+        {
           name: "Overlap between picks",
           means: "How closely today's picks rise and fall together, and how many come from one sector.",
           formula: `Daily returns over the last ${cfg.conc_window_days} trading days\nCorrelation for every pair of picks\nWarn when:\n  ${cfg.conc_min_sector} or more picks, and at least ${percent(cfg.conc_sector_share)} of them, share a sector\n  3 or more picks are linked by correlations of ${cfg.conc_pair_corr} or more\n  the picks behave like half as many bets or fewer`,
@@ -514,7 +528,7 @@ function methodTopics(cfg) {
           means: "A breakout to ride for days or weeks.",
           formula: `Qualifies: close above its ${cfg.short_trend_days}-day average, above the highest high of the previous ${cfg.short_breakout_days} days, on volume above their average\nEntry: from the close up to ${percent(cfg.short_entry_band)} above\nTarget: close + ${cfg.short_target_atr} x ATR(14)\nStop: close - ${cfg.short_stop_atr} x ATR(14)\nTime limit: 2 weeks`,
           read: "ATR is the average daily price range over 14 days, so the levels adjust to each stock's volatility.",
-          caution: "This rule has lost money after costs in past data. See the Results page.",
+          caution: "This rule has lost money after costs in past data, mostly because of its stop and target. See the any-day check below and the P&L page.",
         },
         {
           name: "Filters on every play",
@@ -529,6 +543,13 @@ function methodTopics(cfg) {
           formula: `Reward to risk = upside after costs / downside after costs\nSort highest first, ties broken by combined score\nEach stock appears once, under its best play\nShows at most ${cfg.max_rows} rows`,
           read: "Other plays on the same stock still show on its detail page.",
           caution: "When several long-term targets hit the cap, their reward to risk is nearly the same, so treat those ranks as tied.",
+        },
+        {
+          name: "Any-day check",
+          means: "What the short-term signal adds, and what its stop and target cost.",
+          formula: `Signal: buy when the short-term rule qualifies\nAny day: buy every 20th trading day, whatever the chart shows\nEach is tested twice, for the same 2 weeks and fees:\n  with the play's stop and target\n  held to the end without them`,
+          read: "Compare down a column to see what the signal adds, and across a row to see what the exits cost. A signal is only worth following if it beats buying on any day.",
+          caution: "In December 2026 the stop and target were the bigger problem: half the trades hit the stop, and the target cut short the few big winners that carry the average. Without them the rule beat other stocks on the same days by about 0.4 points in 2 weeks, but that came from the best 1% of trades, and most trades still lost. The picks stay on show, marked with this result.",
         },
         {
           name: "Backtest",

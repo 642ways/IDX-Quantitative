@@ -631,3 +631,18 @@ def test_a_field_blank_for_only_some_stocks_raises_no_warning(tmp_path):
     _, snapshot = execute(tmp_path, FakeFetcher(prices, funda), list(prices))
     assert set(snapshot["stocks"]) == set(prices)
     assert not any("for any stock" in warning for warning in snapshot["warnings"])
+
+
+def test_backtest_compares_the_short_term_signal_with_any_day(tmp_path):
+    _, snapshot = execute(tmp_path, FakeFetcher({"AAAA": frame(1), "BBBB": frame(2)}), ["AAAA", "BBBB"])
+    short = snapshot["backtest"]["short"]
+    assert short["any_day"]["trades"] == short["any_day_held"]["trades"] > 0
+    assert set(short["held"]) >= {"trades", "win_rate", "avg_return"}
+
+
+def test_old_backtest_without_the_any_day_check_is_recomputed(tmp_path):
+    store, first = execute(tmp_path, FakeFetcher({"AAAA": frame(1)}), ["AAAA"])
+    del first["backtest"]["short"]["any_day_held"]
+    store.save_snapshot(first["run_date"], first)
+    second = run(store, FakeFetcher({"AAAA": frame(1)}), FRIDAY_EVENING, CONFIG, universe(["AAAA"]))
+    assert "any_day_held" in second["backtest"]["short"]

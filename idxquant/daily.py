@@ -5,7 +5,8 @@ import os
 import sys
 import warnings
 
-from idxquant import pipeline, yahoo
+from idxquant import alerts, pipeline, yahoo
+from idxquant.api import results_payload
 from idxquant.export import export_site
 from idxquant.pipeline import WIB
 from idxquant.store import Store
@@ -39,6 +40,9 @@ def main(argv=None, fetcher=yahoo, now=None, stocks=None) -> int:
         print("Refresh failed, so the site shows the last good result.")
         return 1
     print(f"Refreshed data for {result['data_date']} with {len(result['picks'])} picks.")
+    said = alerts.notify(results_payload(store)["track_record"], (latest or {}).get("data_date"), result["data_date"], os.environ)
+    if said:
+        print(said)
     return 0
 
 
