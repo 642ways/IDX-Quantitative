@@ -1,5 +1,6 @@
 // Run with: node --test scheduler/worker.test.mjs
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { decide, latestFinishedDay } from "./worker.js";
@@ -118,4 +119,14 @@ test("a check starts nothing", async () => {
   const calls = fakeWeb({ yahoo: chart(["16", "17", "18"]), siteDate: "2026-11-17" });
   assert.equal((await decide(env, at("18", "16:25"), true)).action, "would start");
   assert.equal(started(calls).length, 0);
+});
+
+// Cloudflare counts 1 as Sunday, unlike GitHub and most cron systems, so 1-5 would skip every Friday
+test("the weekday schedule names its days, in the settings file and the README", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const settings = read("./wrangler.toml").match(/^crons = (.+)$/m)[1];
+  assert.deepEqual(JSON.parse(settings), ["*/5 9-12 * * MON-FRI", "17 * * * *"]);
+  const readme = read("../README.md");
+  for (const cron of JSON.parse(settings)) assert.ok(readme.includes(`\`${cron}\``), `README should give ${cron}`);
+  assert.ok(!readme.includes("9-12 * * 1-5"));
 });

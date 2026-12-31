@@ -434,7 +434,7 @@ The hourly check exists because Yahoo sometimes publishes a day late. On Friday 
 1. **GitHub token:** on GitHub, open **Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token**. Give it a name and an expiry date, choose **Only select repositories** and pick this repository, then under **Repository permissions** set **Actions** to **Read and write**. Copy the token.
 2. **Worker:** in Cloudflare, open **Workers & Pages > Create application**, start from **Hello World**, name it `idx-quant-cron` and deploy. Open **Edit code**, replace everything with `scheduler/worker.js`, and deploy again.
 3. **Secret:** in the Worker's **Settings > Variables and Secrets**, add a **Secret** named `GITHUB_TOKEN` with the token as its value.
-4. **Schedule:** in **Settings > Trigger events**, add two **Cron triggers**: `*/5 9-12 * * 1-5` (every 5 minutes from 16:00 to 19:55 WIB on weekdays; Cloudflare uses UTC) and `17 * * * *` (17 minutes past every hour, every day).
+4. **Schedule:** in **Settings > Trigger events**, add two **Cron triggers**: `*/5 9-12 * * MON-FRI` (every 5 minutes from 16:00 to 19:55 WIB on weekdays; Cloudflare uses UTC) and `17 * * * *` (17 minutes past every hour, every day). Type the day names: Cloudflare counts 1 as Sunday, so `1-5` would skip Fridays.
 5. **Test (optional):** add another secret, `RUN_KEY`, with any long random text. Then:
    - `https://idx-quant-cron.<your-subdomain>.workers.dev/?key=<that text>&check=1` says what the Worker would do right now, and starts nothing.
    - `https://idx-quant-cron.<your-subdomain>.workers.dev/?key=<that text>` starts a refresh straight away. It should say "GitHub answered 204", and a new run appears under **Actions** within a few seconds.
