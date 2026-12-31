@@ -66,7 +66,7 @@ def test_page_is_switched_to_static_mode(tmp_path):
 
 def test_scripts_and_styles_are_copied(tmp_path):
     _, out = exported(tmp_path)
-    for name in ("app.js", "methods.js", "style.css"):
+    for name in ("app.js", "methods.js", "tools.js", "style.css"):
         assert (out / "static" / name).exists()
 
 

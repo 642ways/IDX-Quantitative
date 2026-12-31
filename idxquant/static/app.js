@@ -106,7 +106,42 @@ function chanceBar(mc) {
     </div>`;
 }
 
-function pickRows(picks) {
+const DCF_WORDS = { below: "price is below the range", inside: "price is inside the range", above: "price is above the range" };
+const dcfGap = (upside) => `value ${pct(Math.abs(upside), 0)} ${upside >= 0 ? "above" : "below"} the price`;
+
+// Whether the DCF sees the same thing as the pick, in a line under the reason
+function dcfLine(summary) {
+  if (!summary) return "";
+  const d = summary.dcf;
+  if (!d) return `<small class="dcfline">DCF: no value for this stock</small>`;
+  const words = d.position ? `${DCF_WORDS[d.position]}, ` : "";
+  return `<small class="dcfline">DCF: ${words}${dcfGap(d.upside)}${d.weak ? ". Weak estimate" : ""}</small>`;
+}
+
+// The short-term rule stays on show, so what testing found about it has to sit beside it
+function losingRule(backtest) {
+  const short = backtest && backtest.short;
+  return short && !missing(short.avg_return) && short.avg_return <= 0 ? short : null;
+}
+
+function anyDayWords(short) {
+  const any = short.any_day;
+  if (!any || missing(any.avg_return)) return "";
+  const better = short.avg_return > any.avg_return;
+  return `${better ? "Better than" : "No better than"} buying on any day with the same stop and target, which averaged ${signedPct(any.avg_return)}.`;
+}
+
+function losingRuleNote(today) {
+  const short = losingRule(today.backtest);
+  const tickers = today.picks.filter((p) => p.kind === "short").map((p) => p.ticker);
+  if (!short || !tickers.length) return "";
+  return `<div class="overlapnote" role="note"><b>The short-term rule has lost money in testing</b>${help("Any-day check")}
+      <p>${signedPct(short.avg_return)} a trade after fees, over ${short.trades.toLocaleString("en-US")} past trades. ${anyDayWords(short)}
+      Today that covers ${tickers.map(esc).join(", ")}.</p>
+      <a href="#/pnl">See how the real ones did</a></div>`;
+}
+
+function pickRows(picks, stocks) {
   return picks
     .map(
       (p) => `<tr data-href="#/stock/${esc(p.ticker)}">
@@ -115,7 +150,7 @@ function pickRows(picks) {
         <td>${tag(p.kind)}</td>
         <td>${planBar(p)}</td>
         <td class="n">${chanceBar(p.monte_carlo)}</td>
-        <td>${esc(p.reason)}</td>
+        <td>${esc(p.reason)}${dcfLine(stocks[p.ticker])}</td>
       </tr>`,
     )
     .join("");
@@ -382,13 +417,14 @@ function renderToday(today) {
     ? `<div class="tablewrap picks"><table>
         <thead><tr><th class="n">#</th><th>Stock</th><th>Play</th><th>Stop, buy zone, target</th>
         <th class="n">Chance of target${help(ENDINGS, "chance of target")}</th><th>Why today</th></tr></thead>
-        <tbody>${pickRows(picks)}</tbody></table></div>`
+        <tbody>${pickRows(picks, today.stocks)}</tbody></table></div>`
     : `<div class="empty">${today.data_date ? quiet : noData}</div>`;
 
   app.innerHTML = `<h1>Today's picks</h1>
     <p class="sub">Ranked by reward to risk after costs${help("Ranking", "ranking")}. Click a row for the full playbook.</p>
     ${finding(today)}
     ${marketPanel(today.regime, today.market_type)}
+    ${losingRuleNote(today)}
     ${overlapWarning(today.concentration)}
     <div class="filters">${buttons}</div>${body}
     ${catchUpPanel(today.diffusion)}
@@ -693,7 +729,7 @@ function performance(kinds, backtest) {
     }
     const result = backtest[kind];
     return `<p class="note">${KINDS[kind]}: ${result.trades} past trades, ${pct(result.win_rate, 0)} winners,
-      ${signedPct(result.avg_return)} average after costs.</p>`;
+      ${signedPct(result.avg_return)} average after costs.${kind === "short" ? ` ${anyDayWords(result)}` : ""}</p>`;
   });
   return lines.join("");
 }
@@ -942,6 +978,50 @@ function yearlyChart(stock) {
     </section>`;
 }
 
+function starButton(ticker, withWord = false) {
+  const on = watchedStocks().includes(ticker);
+  const word = on ? "Watching" : "Watch";
+  return `<button type="button" class="star${withWord ? " worded" : ""}" data-watch="${esc(ticker)}" aria-pressed="${on}"
+      aria-label="${on ? "Stop watching" : "Watch"} ${esc(ticker)}">${on ? "★" : "☆"}${withWord ? ` ${word}` : ""}</button>`;
+}
+
+// Redraws only the button, so pressing a star doesn't move the page
+function bindStars(root, after = () => {}) {
+  root.querySelectorAll("[data-watch]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation(); // In a table, the row behind it opens the stock
+      toggleWatched(button.dataset.watch);
+      const holder = document.createElement("div");
+      holder.innerHTML = starButton(button.dataset.watch, button.classList.contains("worded"));
+      const next = holder.firstElementChild;
+      button.replaceWith(next);
+      bindStars(next.parentElement, after);
+      next.focus();
+      after();
+    });
+  });
+}
+
+const CHECK_WORDS = { good: ["up", "Good"], careful: ["down", "Careful"], neutral: ["flat", "Neutral"] };
+
+function checklistPanel(stock) {
+  const items = stock.checklist || [];
+  if (!items.length) return "";
+  const count = (status) => items.filter((item) => item.status === status).length;
+  const rows = items
+    .map((item) => {
+      const [dot, word] = CHECK_WORDS[item.status];
+      return `<li><span class="checklabel">${esc(item.label)}</span><span>${esc(item.text)}</span>
+        <span class="toneword"><i class="dot ${dot}" aria-hidden="true"></i>${word}</span></li>`;
+    })
+    .join("");
+  return `<section class="panel full"><h2>Before you buy${help("Checklist")}</h2>
+      <p class="note chartnote">${count("careful")} to be careful about, ${count("good")} good, ${count("neutral")} neutral.</p>
+      <ul class="checklist">${rows}</ul>
+      <p class="note">This gathers what the page already knows. The items don't weigh the same, so don't add them up into a yes or no.</p>
+    </section>`;
+}
+
 function renderStock(stock, today) {
   const v = stock.valuation;
   const plays = stock.plays.length
@@ -960,13 +1040,14 @@ function renderStock(stock, today) {
   app.innerHTML = `<div class="head">
       <div><h1>${esc(stock.ticker)} <span class="sub">${esc(stock.name)}</span></h1>
       <span class="note">${esc(stock.sector)}</span></div>
-      <div class="price">Rp ${price(stock.close)}</div>
+      <div class="headright">${starButton(stock.ticker, true)}<span class="price">Rp ${price(stock.close)}</span></div>
     </div>
     ${summaryTiles(stock)}
     <div class="grid">
       ${priceSection(stock)}
       ${stock.plays.length ? `<section class="panel full"><h2>The playbook${topicHelp("picks", "how picks are chosen")}</h2>${plays}
         ${performance(stock.plays.map((p) => p.kind), today.backtest)}</section>` : ""}
+      ${checklistPanel(stock)}
       ${eventsPanel(stock)}
       ${newsPanel(stock)}
       ${leadersPanel(stock, today)}
@@ -983,6 +1064,7 @@ function renderStock(stock, today) {
       ${stock.plays.map(chartSection).join("")}
       <section class="panel flat full"><h2>Statistical arbitrage with other stocks${topicHelp("arbitrage", "statistical arbitrage")}</h2>${pairs}</section>
     </div>`;
+  bindStars(app);
   chartPlays = stock.plays;
   priceStock = stock;
   app.querySelectorAll("[data-range]").forEach((button) => {
@@ -1226,20 +1308,21 @@ function peerStrips(stock, today) {
     </div>`;
 }
 
-const RUNS_OUT = new Set(["Coal", "Metals", "Energy"]);
-
 // Reasons to trust this stock's fair value less than usual
-function dcfWarnings(stock) {
-  const d = stock.dcf;
-  const eps = stock.valuation.eps_idr;
-  const found = [];
-  if (d.method === "cash") {
-    if (missing(eps) || eps <= 0) found.push("The company made a loss last year, so its past cash flow may not last.");
-    else if (d.cash > eps * 2 || d.cash < eps / 2)
-      found.push(`Its free cash flow (${rupiah(d.cash)} a share) and its profit (${rupiah(eps)}) are far apart, so one of them isn't a normal year. Treat this value as weak.`);
-  }
-  if (RUNS_OUT.has(stock.sector)) found.push("The sum assumes cash keeps coming forever, but mines and wells run out and commodity prices swing.");
-  return found.map((text) => `<p class="eventwarn">${text}</p>`).join("");
+const DCF_DOUBTS = {
+  loss: () => "The company made a loss last year, so its past cash flow may not last.",
+  mismatch: (stock) =>
+    `Its free cash flow (${rupiah(stock.dcf.cash)} a share) and its profit (${rupiah(stock.valuation.eps_idr)}) are far apart, so one of them isn't a normal year. Treat this value as weak.`,
+  runs_out: () => "The sum assumes cash keeps coming forever, but mines and wells run out and commodity prices swing.",
+};
+
+const dcfWarnings = (stock) => (stock.dcf.doubts || []).map((code) => `<p class="eventwarn">${DCF_DOUBTS[code](stock)}</p>`).join("");
+
+// The DCF run backwards: how fast cash has to grow to be worth today's price
+function neededGrowth(d) {
+  if (d.implied_growth === undefined) return DASH; // Saved before this was measured
+  if (d.implied_growth === null) return d.upside > 0 ? "Under -50% a year" : "Over 50% a year";
+  return `${signedPct(d.implied_growth)} a year`;
 }
 
 function dcfPanel(stock) {
@@ -1254,8 +1337,8 @@ function dcfPanel(stock) {
         ${tile("Fair value", rupiah(Math.round(d.base)), gap)}
         ${tile("Low to high", `${price(d.low)} to ${price(d.high)}`, "If growth and rates turn out worse or better")}
         ${tile(d.method === "dividends" ? "Dividends a share" : "Free cash a share", rupiah(d.cash), cash)}
-        ${tile("Growth used", pct(d.growth), `For 5 years, then easing to ${pct(settings.dcf_terminal_growth, 0)}`)}
-        ${tile("Discount rate", pct(settings.dcf_discount, 0), "The yearly return a buyer should ask for")}
+        ${tile("Growth used", `${pct(d.growth)} a year`, `For 5 years, moving to ${pct(settings.dcf_terminal_growth, 0)} by year 10, at a ${pct(settings.dcf_discount, 0)} discount rate`)}
+        ${tile("Growth the price needs", neededGrowth(d), "For 5 years, to be worth today's price", "Growth the price needs")}
         ${tile("After year 10", pct(d.later_share, 0), "Share of the value, and the hardest part to know")}
       </div>
       <p class="note">An estimate for information only. It doesn't change the picks or their targets.</p>
@@ -1629,14 +1712,36 @@ const SCREENER_COLUMNS = [
   ["pe", "PE", (s) => s.valuation.pe, true, "PE (price to earnings)"],
   ["pbv", "PBV", (s) => s.valuation.pbv, true, "PBV (price to book value)"],
   ["dividend", "Dividend yield", (s) => s.valuation.dividend_yield, true, "Dividend yield"],
+  ["dcf", "DCF gap", (s) => s.dcf && s.dcf.upside, true, "DCF fair value"],
   ["report", "Next report", (s) => s.events && s.events.earnings && s.events.earnings.days, true, "Earnings and dividends"],
   ["news", "News, 7 days", (s) => s.news && s.news.tone, true, "News tone"],
 ];
 
 const SCREENER_FILTERS = [
+  ["watch", "Watching", (s) => watchedStocks().includes(s.ticker)],
   ["play", "Has a play today", (s) => s.plays.length > 0],
   ["report", "Report within 2 weeks", (s) => s.events && s.events.earnings && s.events.earnings.days !== null && s.events.earnings.days <= (settings ? settings.event_warn_days : 14)],
   ["news", "In the news this week", (s) => s.news && s.news.count > 0],
+];
+
+const rounded = (value) => (missing(value) ? null : Number(value.toPrecision(6)));
+const SCREENER_CSV = [
+  ["Ticker", (s) => s.ticker],
+  ["Name", (s) => s.name],
+  ["Sector", (s) => s.sector],
+  ["Price", (s) => s.close],
+  ["Score", (s) => rounded(s.scores.composite)],
+  ["ML odds", (s) => rounded(s.insights && s.insights.long_odds && s.insights.long_odds.prob)],
+  ["PE", (s) => rounded(s.valuation.pe)],
+  ["PBV", (s) => rounded(s.valuation.pbv)],
+  ["Dividend yield", (s) => rounded(s.valuation.dividend_yield)],
+  ["ROE", (s) => rounded(s.valuation.roe)],
+  ["DCF value", (s) => rounded(s.dcf && s.dcf.base)],
+  ["DCF gap", (s) => rounded(s.dcf && s.dcf.upside)],
+  ["DCF weak estimate", (s) => (s.dcf ? (s.dcf.weak ? "Yes" : "No") : null)],
+  ["Next report", (s) => s.events && s.events.earnings && s.events.earnings.next],
+  ["News tone", (s) => rounded(s.news && s.news.tone)],
+  ["Play today", (s) => s.plays.map((play) => KINDS[play.kind]).join(" and ")],
 ];
 
 function screenerRow(s) {
@@ -1646,7 +1751,7 @@ function screenerRow(s) {
   const word = newsWord(s.news);
   const play = s.plays[0];
   return `<tr data-href="#/stock/${esc(s.ticker)}">
-      <td><a class="tk" href="#/stock/${esc(s.ticker)}">${esc(s.ticker)}</a><span class="nm">${esc(s.name)}</span>${play ? tag(play.kind) : ""}</td>
+      <td>${starButton(s.ticker)}<a class="tk" href="#/stock/${esc(s.ticker)}">${esc(s.ticker)}</a><span class="nm">${esc(s.name)}</span>${play ? tag(play.kind) : ""}</td>
       <td>${esc(s.sector)}</td>
       <td class="n">${price(s.close)}</td>
       <td class="n">${missing(s.scores.composite) ? DASH : Math.round(s.scores.composite)}</td>
@@ -1654,6 +1759,7 @@ function screenerRow(s) {
       <td class="n">${times(s.valuation.pe)}</td>
       <td class="n">${times(s.valuation.pbv)}</td>
       <td class="n">${pct(s.valuation.dividend_yield)}</td>
+      <td class="n">${s.dcf ? `${signedPct(s.dcf.upside)}${s.dcf.weak ? "<small>Weak</small>" : ""}` : DASH}</td>
       <td class="n">${report}</td>
       <td class="n"><span class="toneword">${word.html}</span>${s.news ? `<small>${s.news.count} ${s.news.count === 1 ? "headline" : "headlines"}</small>` : ""}</td>
     </tr>`;
@@ -1679,13 +1785,20 @@ function screenedStocks(all) {
 
 function drawScreener(all) {
   const rows = screenedStocks(all);
+  const empty =
+    screener.filters.has("watch") && !watchedStocks().length
+      ? "You're not watching any stocks yet. Press the star beside one to add it."
+      : "No stock matches. Clear a filter or the search.";
   app.querySelector("#screener-body").innerHTML = rows.length
     ? rows.map(screenerRow).join("")
-    : `<tr><td colspan="${SCREENER_COLUMNS.length}" class="emptyrow">No stock matches. Clear a filter or the search.</td></tr>`;
+    : `<tr><td colspan="${SCREENER_COLUMNS.length}" class="emptyrow">${empty}</td></tr>`;
   app.querySelector("#screener-count").textContent = `Showing ${rows.length} of ${all.length} stocks`;
   app.querySelectorAll("[data-sort]").forEach((th) => {
     const active = th.dataset.sort === screener.sort;
     th.setAttribute("aria-sort", active ? (screener.direction > 0 ? "ascending" : "descending") : "none");
+  });
+  bindStars(app.querySelector("#screener-body"), () => {
+    if (screener.filters.has("watch")) drawScreener(all);
   });
   app.querySelectorAll("#screener-body tr[data-href]").forEach((row) => {
     row.addEventListener("click", () => {
@@ -1716,7 +1829,7 @@ function renderStocks(today) {
         ${sectors.map((s) => `<option value="${esc(s)}"${s === screener.sector ? " selected" : ""}>${esc(s)}</option>`).join("")}</select>
       <div class="filters">${filters}</div>
     </div>
-    <p class="note" id="screener-count"></p>
+    <div class="countrow"><p class="note" id="screener-count"></p><button type="button" class="textbutton" id="screener-csv">Download as CSV</button></div>
     <div class="tablewrap screener"><table>
       <thead><tr>${heads}</tr></thead><tbody id="screener-body"></tbody></table></div>
     <div class="grid rotationrow">${rotationPanel(today.rotation)}</div>`;
@@ -1728,6 +1841,10 @@ function renderStocks(today) {
   app.querySelector("#screener-sector").addEventListener("change", (event) => {
     screener.sector = event.target.value;
     drawScreener(all);
+  });
+  app.querySelector("#screener-csv").addEventListener("click", () => {
+    const rows = screenedStocks(all).map((s) => SCREENER_CSV.map(([, read]) => read(s)));
+    downloadCsv(`idx-stocks-${today.data_date}.csv`, SCREENER_CSV.map(([label]) => label), rows);
   });
   app.querySelectorAll("[data-screen]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -1828,6 +1945,51 @@ function pnlRow(g) {
     <td class="n">${signedPct(g.index_avg)}</td><td class="n">${rupiahChange(g.rupiah)}</td></tr>`;
 }
 
+// Reads the two-by-two table out loud: what the exits cost, then what the signal adds
+function shortVerdict(short) {
+  const gap = (value) => `${Math.abs(value * 100).toFixed(1)} points`;
+  const exits = short.avg_return - short.held.avg_return;
+  const signal = short.held.avg_return - short.any_day_held.avg_return;
+  const tested = short.avg_return > 0 ? "The rule made money in past data, so the real picks may be a rough patch." : "The rule lost money in past data too, so this isn't only bad luck.";
+  const exitWords = exits < 0 ? `Its stop and target cost ${gap(exits)} a trade` : `Its stop and target added ${gap(exits)} a trade`;
+  const signalWords = signal > 0 ? `the signal itself added ${gap(signal)} over buying on any day` : `the signal itself added nothing over buying on any day`;
+  const caution =
+    exits < 0 && short.held.win_rate < 0.5
+      ? ` Dropping them isn't a fix on its own: only ${pct(short.held.win_rate, 0)} of those trades made money, so the average rests on a few big winners, and nothing would limit a fall.`
+      : "";
+  return `${tested} ${exitWords}, while ${signalWords}.${caution}`;
+}
+
+// Whether the short-term losses are bad luck or the rule itself: real picks, the backtest, and buying on any day
+function shortCheckPanel(pnl, backtest) {
+  const short = backtest && backtest.short;
+  const real = pnl.groups.find((g) => g.kind === "short");
+  const { held, any_day: any, any_day_held: anyHeld } = short || {};
+  if (!real || !real.closed || [short, held, any, anyHeld].some((part) => !part || missing(part.avg_return))) return "";
+  const row = (label, exits, without, trades) => `<tr><td>${label}<span class="nm">${trades.toLocaleString("en-US")} trades</span></td>
+    <td class="n">${gainLoss(exits)}</td><td class="n">${gainLoss(without)}</td></tr>`;
+  return `<section class="panel flat full"><h2>Are the short-term picks unlucky, or is the rule weak?${help("Any-day check")}</h2>
+      <table class="shortcheck"><thead><tr><th>Average per trade, after fees</th><th class="n">With the stop and target</th><th class="n">Held 2 weeks without them</th></tr></thead><tbody>
+        ${row("Real picks that ended", real.closed_avg, null, real.closed)}
+        ${row("The rule in past data", short.avg_return, held.avg_return, short.trades)}
+        ${row("Buying on any day in past data", any.avg_return, anyHeld.avg_return, any.trades)}
+      </tbody></table>
+      <p class="note pad">${shortVerdict(short)}</p>
+      <p class="note pad">Real picks are bought at the top of the buy zone and the past ones at the next day's open, so the real ones start a little behind.
+        ${real.closed} picks is also a small sample, and many of them overlapped in time.</p>
+    </section>`;
+}
+
+const PNL_CSV = [
+  ["Picked", "picked_on"], ["Ticker", "ticker"], ["Play", "kind"], ["Bought at", "entry"], ["Target", "target"], ["Stop", "stop"],
+  ["Outcome", "outcome"], ["Ended or latest day", "exit_on"], ["Latest close", "latest_close"], ["Return after fees", "return"], ["IHSG, same days", "index_return"],
+];
+
+function pnlCsvRows(pnl) {
+  const rows = pnl.closed.concat(pnl.open).sort((a, b) => a.picked_on.localeCompare(b.picked_on));
+  return rows.map((r) => PNL_CSV.map(([, key]) => (key === "kind" ? KINDS[r.kind] : typeof r[key] === "number" ? rounded(r[key]) : r[key])));
+}
+
 function renderPnl(results) {
   const pnl = results.pnl;
   setNav("pnl");
@@ -1869,8 +2031,10 @@ function renderPnl(results) {
           <th class="n">IHSG</th><th class="n">Rp ${(pnl.stake / 1e6).toLocaleString("en-US")}m each</th></tr></thead>
         <tbody>${pnl.groups.map(pnlRow).join("")}</tbody></table>
         <p class="note pad">Up is how many picks are making money after fees. Each stock counts once per play until that pick ends, so a stock picked several days running isn't counted again.
-          IHSG is the index's average move over each pick's own days, a fair yardstick for whether the picks beat simply holding the market.</p>
+          IHSG is the index's average move over each pick's own days, a fair yardstick for whether the picks beat simply holding the market.
+          <button type="button" class="textbutton" id="pnl-csv">Download every pick as CSV</button></p>
       </section>
+      ${shortCheckPanel(pnl, results.backtest)}
       <section class="panel flat full"><h2>Open picks, best first</h2>
         ${openRows ? `<table><thead><tr><th>Picked</th><th>Stock</th><th>Play</th><th class="n">Bought at</th><th class="n">Latest close</th>
           <th class="n">Now</th><th class="n">IHSG, same days</th></tr></thead><tbody>${openRows}</tbody></table>` : `<p class="note pad">No open picks.</p>`}
@@ -1881,6 +2045,9 @@ function renderPnl(results) {
       </section>
     </div>
     <p class="note">These are the app's picks, not your own trades. A few weeks of picks in one kind of market says little about the long run.</p>`;
+  app.querySelector("#pnl-csv").addEventListener("click", () => {
+    downloadCsv("idx-picks.csv", PNL_CSV.map(([label]) => label), pnlCsvRows(pnl));
+  });
 }
 
 function helpContent(key) {

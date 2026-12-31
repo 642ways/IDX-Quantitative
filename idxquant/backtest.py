@@ -1,5 +1,6 @@
 """Walk-forward tests. Decisions use only earlier data, entries are at the next open, fees included."""
 from dataclasses import replace
+import math
 
 import numpy as np
 import pandas as pd
@@ -7,10 +8,11 @@ import pandas as pd
 from idxquant.config import CONFIG
 from idxquant.factors import TRADING_DAYS_PER_MONTH, momentum_12_1
 from idxquant.pairs import analyse_pair, find_pairs
-from idxquant.plays import SHORT_BREAKOUT_DAYS, SHORT_TREND_DAYS, pair_play, short_play
+from idxquant.plays import SHORT_BREAKOUT_DAYS, SHORT_TREND_DAYS, pair_play, short_levels, short_play
 from idxquant.trading import net_return
 
 REFORM_EVERY_DAYS = 63
+ANY_DAY_STEP = 20  # Longer than a trade lasts, so one stock's trades never overlap
 SIGNAL_WINDOW_DAYS = 80  # Enough history for short_play's averages without slicing the whole frame
 
 
@@ -82,7 +84,12 @@ def short_signals(frame: pd.DataFrame) -> list[int]:
     return [int(day) for day in np.flatnonzero(mask.to_numpy()) if day >= SHORT_TREND_DAYS]
 
 
-def short_trades(prices: dict[str, pd.DataFrame], cfg=CONFIG) -> list[tuple[pd.Timestamp, float]]:
+def _levels(play, exits: bool) -> tuple[float, float]:
+    """The play's stop and target, or levels no price reaches, so the trade simply runs to its time limit."""
+    return (play.stop, play.target) if exits else (0.0, math.inf)
+
+
+def short_trades(prices: dict[str, pd.DataFrame], cfg=CONFIG, exits: bool = True) -> list[tuple[pd.Timestamp, float]]:
     hold_days = cfg.short_days * 5 // 7  # short_days is calendar days
     trades = []
     for ticker, frame in prices.items():
@@ -94,15 +101,40 @@ def short_trades(prices: dict[str, pd.DataFrame], cfg=CONFIG) -> list[tuple[pd.T
             play = short_play(window, ticker=ticker, cfg=cfg)
             if play is None:
                 continue
-            result = simulate(frame, day, play.stop, play.target, hold_days, cfg)
+            result = simulate(frame, day, *_levels(play, exits), hold_days, cfg)
             if result is not None:
                 trades.append((frame.index[day], result))
                 free_from = day + hold_days + 1
     return trades
 
 
+def short_check(prices: dict[str, pd.DataFrame], cfg=CONFIG) -> dict:
+    """Splits the short-term result into what the signal adds and what the stop and target cost."""
+    return {
+        "held": summarise_dated(short_trades(prices, cfg, exits=False)),
+        "any_day": summarise_dated(any_day_trades(prices, cfg)),
+        "any_day_held": summarise_dated(any_day_trades(prices, cfg, exits=False)),
+    }
+
+
 def backtest_short(prices: dict[str, pd.DataFrame], cfg=CONFIG) -> dict:
     return summarise_dated(short_trades(prices, cfg))
+
+
+def any_day_trades(prices: dict[str, pd.DataFrame], cfg=CONFIG, exits: bool = True) -> list[tuple[pd.Timestamp, float]]:
+    """The short-term play's own target, stop and time limit, bought every 20th day whatever the chart shows.
+
+    A signal is only worth something if it beats this, because the exits and fees are the same.
+    """
+    hold_days = cfg.short_days * 5 // 7
+    trades = []
+    for ticker, frame in prices.items():
+        for day in range(SHORT_TREND_DAYS, len(frame) - 1, ANY_DAY_STEP):
+            play = short_levels(frame.iloc[max(0, day - SIGNAL_WINDOW_DAYS) : day + 1], ticker, "Any day", cfg)
+            result = simulate(frame, day, *_levels(play, exits), hold_days, cfg) if play else None
+            if result is not None:
+                trades.append((frame.index[day], result))
+    return trades
 
 
 def _pair_trades(pair, prices, logs, start, end, busy_until, cfg):

@@ -14,7 +14,10 @@ On Windows, double-click `run.bat`. It sets everything up on the first run and o
 python -m venv .venv
 .venv/Scripts/pip install -r requirements-dev.txt
 .venv/Scripts/python -m pytest
+node --test tests/tools.test.mjs
 ```
+
+The second test command covers the CSV download and the watchlist, and needs Node.js.
 
 ## How it works
 
@@ -106,10 +109,12 @@ Each stock page estimates what the company's future cash is worth today, as a lo
 | Growth | ROE x (1 - payout ratio), between 0% and 8%, for 5 years. It then eases to 4% by year 10 and stays there. |
 | Discount rate | 13% for every company: Indonesia's 10-year yield less its default risk (about 6.5%) plus an equity risk premium of about 6.7%, as of December 2026. |
 | Low and high | Discount rate 1 point and growth 2 points worse or better. |
+| Growth the price needs | The same sum run backwards: the yearly growth over the first 5 years that would make the value equal today's price, searched between -50% and +50%. |
 
 - **No value:** a stock with negative free cash flow in a normal year, too little history or an out-of-date report shows the reason instead.
 - **Weak values are flagged:** the page warns when cash flow and profit are far apart, when the company made a loss, and for coal, metals and energy, because mines and wells run out.
 - **Untested:** free data has too few years of reports to check these values against what prices did next.
+- **Where else it shows:** the Stocks page has a DCF gap column to sort by, and each pick on the Today page says whether its price is below, inside or above its DCF range.
 
 ### Factor scores
 
@@ -299,14 +304,16 @@ The models retrain on every daily run, which adds about 15 seconds.
 
 ### Before you buy
 
-Two checks that don't change the picks but can change how you buy them.
+Checks that don't change the picks but can change how you buy them.
 
+- **Checklist:** each stock page gathers what the app knows into one list, marked Good, Careful or Neutral: today's setup, how that kind of play did in testing, the price against the DCF range, ML odds, the next report, news tone, overlap with other picks and market stress. It's built when the page is served or exported (`idxquant/checklist.py`) and gives no overall score, because the items don't weigh the same.
 - **Overlap between picks:** the Today page measures how closely the picks' daily returns have moved together over the last 126 trading days, and shows it as a correlation heatmap ordered so stocks that move together sit side by side. It warns when 3 or more picks (and at least 40% of them) share a sector, when 3 or more picks are linked by correlations of 0.6 or more, or when the picks add up to half as many independent bets or fewer. Independent bets is the participation ratio of the correlation matrix: n² divided by the sum of every correlation squared.
 - **Earnings and dividends:** each stock page shows the next earnings report, the last dividend, the dividend yield over 12 months, the usual dividend month and any recent split, all from Yahoo. Report dates are converted to Jakarta time. When Yahoo has no announced date, the next report is estimated from the same report a year earlier and labelled as an estimate. A pick with a report due within 14 days is flagged on the Today page.
 - **News:** each stock page lists the last week's headlines from Google News that name the ticker or company, with a rough tone for each. The tone counts Indonesian rising and falling words (naik, borong, rekomendasi against anjlok, lepas, denda), reads the part of the headline naming the stock first, and flips a word after "tidak", "belum" or "bukan". It was improved on 100 hand-read headlines, then tested once on 98 fresh ones from ten other stocks: it agreed with the human reading 72% of the time, never called the opposite direction, and was right 89% of the time when it called a direction.
 - **Price chart:** each stock page opens with its daily price over the last 3, 6 or 12 months, the 50-day and 200-day averages, and today's play drawn on top (buy zone, target and stop). Underneath, daily volume bars show up days in blue and down days in orange, with the 20-day average volume as a line. The history is built from the saved prices whenever a stock page is served or exported, so the daily results and the Today page stay small.
-- **Small Today data:** the Today page and the screener get a short summary of each stock (name, sector, price, score, ML odds, PE, PBV, dividend yield, ROE, next report, news tone and play). Everything else (news headlines, model details, charts, financial history) loads with the stock's own page.
-- **Stocks page and sector rotation:** a screener of every stock analysed that day, with search, a sector filter, quick filters and sortable columns, under a heatmap of each sector's average weekly return over the last 12 weeks.
+- **Small Today data:** the Today page and the screener get a short summary of each stock (name, sector, price, score, ML odds, PE, PBV, dividend yield, ROE, next report, news tone, DCF gap and play). Everything else (news headlines, model details, charts, financial history) loads with the stock's own page.
+- **Stocks page and sector rotation:** a screener of every stock analysed that day, with search, a sector filter, quick filters and sortable columns, above a heatmap of each sector's average weekly return over the last 12 weeks. **Download as CSV** saves the rows on screen.
+- **Watchlist:** press the star beside a stock to watch it, then use the **Watching** filter on the Stocks page. The list is saved in that browser only, so it doesn't follow you to another device.
 
 ### Information diffusion
 
@@ -324,6 +331,19 @@ Short-term, pair and momentum signals are tested on up to 10 years of prices. De
 
 Value and quality can't be tested, because free data has only about 4 years of annual reports. The tests also use today's index members, so companies that collapsed are missing, which flatters the results.
 
+**Signal or exits?** Because the short-term play loses money, each backtest also splits its result in two, and the P&L page shows it beside the real picks:
+
+| Average per trade after fees, December 2026 | With the stop and target | Held 2 weeks without them |
+|---|---|---|
+| The short-term rule (3,130 trades) | -0.5% | +0.7% |
+| Buying on any day (8,047 trades) | -0.3% | +0.4% |
+
+- **The exits cost more than the signal adds.** Half the trades hit the stop at 1.5 x ATR, and the target cuts short the few big winners that carry the average.
+- **Dropping them isn't a fix on its own.** Without exits the rule beat the average stock over the same days by about 0.4 points in 10 days (t = 2.0), but that came from the best 1% of trades. Only 44% of trades made money, and nothing would limit a fall.
+- **Wider exits didn't rescue it.** Stops of 1 to 3 x ATR, targets of 2 to 6 x ATR and holding 3 to 40 days were tried. The best two-week version with a stop, at 3 x ATR and no target, only matched the average stock.
+
+So the rule is unchanged, and the Today page marks these picks with the test result.
+
 ### Profit and loss
 
 The **P&L** page shows how the app's real picks have done so far, as if Rp 1 million went into each one.
@@ -332,6 +352,7 @@ The **P&L** page shows how the app's real picks have done so far, as if Rp 1 mil
 - **No double counting:** a stock picked several days running for the same play counts once, until that pick ends.
 - **Against the market:** each pick is compared with the IHSG's move over its own days, from the day it was picked to the day it ended, or to today if it's still open.
 - **The app's picks, not your trades:** it can't see what you actually bought, at what price or how much.
+- **Download:** every pick, open and closed, can be saved as CSV.
 
 ## Settings
 
@@ -388,6 +409,16 @@ flowchart LR
 After that, it runs by itself every weekday evening. GitHub starts scheduled runs late when it's busy, worst on the hour: in November 2026 a run set for 18:00 WIB started 7 to 10 hours late. So the workflow tries three times, at 18:23, 19:53 and 22:37 WIB. The first run that finds the day's final data refreshes and publishes; the others see it's already done, stop within seconds and publish nothing. A run you start by hand always refreshes.
 
 A failed refresh still publishes the last good result and marks the run as failed, so you'll get GitHub's failure email.
+
+### Telegram alerts (optional)
+
+The daily run can message you when one of the app's picks hits its target, its stop or its time limit. Nothing is sent until both secrets below exist, and running the same day twice doesn't repeat a message.
+
+1. **Bot:** in Telegram, message **@BotFather**, send `/newbot` and follow the steps. It gives you a token.
+2. **Chat ID:** send your new bot any message, then open `https://api.telegram.org/bot<token>/getUpdates` in a browser. Your chat ID is the number after `"chat":{"id":`.
+3. **Secrets:** in this repository, open **Settings > Secrets and variables > Actions > New repository secret** and add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+
+Keep the token private: anyone who has it can send messages as your bot. If a message can't be sent, the run says so in its log and carries on.
 
 ### Start it as soon as the market closes, with a Cloudflare Worker
 

@@ -187,7 +187,7 @@ def _market_features(fetcher, market, frames, cfg) -> pd.DataFrame | None:
 def _backtests(frames, sectors, previous, today, market, features, cfg):
     earlier = (previous or {}).get("backtest") or {}
     same_rules = earlier.get("calibration", {}).get("long", {}).get("stop") == cfg.long_stop
-    complete = earlier.get("regimes") and earlier.get("market_types") and earlier.get("equity") is not None
+    complete = earlier.get("regimes") and earlier.get("market_types") and earlier.get("equity") is not None and "any_day_held" in (earlier.get("short") or {})
     if same_rules and complete and previous.get("backtest_at"):
         age = (today - date.fromisoformat(previous["backtest_at"])).days
         if age < cfg.backtest_max_age_days:
@@ -198,7 +198,7 @@ def _backtests(frames, sectors, previous, today, market, features, cfg):
     stress = regimes.stress_series(market, cfg) if market is not None else None
     labels = clusters.label_series(features, cfg) if features is not None else None
     results = {
-        "short": backtest.summarise_dated(short),
+        "short": backtest.summarise_dated(short) | backtest.short_check(frames, cfg),
         "pair": backtest.summarise_dated(pair),
         "momentum": backtest.summarise([result for _, result in months]),
         "regimes": None

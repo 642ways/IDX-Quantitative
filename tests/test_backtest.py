@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from idxquant.backtest import (
+    any_day_trades,
     backtest_momentum,
     backtest_pairs,
     backtest_short,
@@ -177,3 +178,52 @@ def test_equity_curve_compounds_each_months_average():
 
 def test_equity_curve_is_empty_without_trades():
     assert equity_curve([]) == []
+
+
+def quiet_stock(days=200):
+    """Flat with a small daily range: it never breaks out, so the signal never fires."""
+    close = np.full(days, 2000.0)
+    frame = pd.DataFrame({"open": close, "high": close + 40, "low": close - 40, "close": close}, index=pd.bdate_range("2025-01-01", periods=days))
+    return frame.assign(volume=1_000_000.0, adj_close=close)
+
+
+def test_any_day_trades_need_no_signal():
+    prices = {"AAAA": quiet_stock()}
+    assert short_trades(prices) == []
+    assert len(any_day_trades(prices)) >= 5
+
+
+def test_any_day_trades_use_the_same_exits_as_the_signal():
+    # Nothing moves far enough to touch a level, so each trade ends flat and pays only the fees
+    results = [result for _, result in any_day_trades({"AAAA": quiet_stock()})]
+    assert results == pytest.approx([net_return(2000, 2000)] * len(results))
+
+
+def test_any_day_trades_in_one_stock_dont_overlap():
+    days = [day for day, _ in any_day_trades({"AAAA": quiet_stock()})]
+    assert min(later - earlier for earlier, later in zip(days, days[1:])) > pd.Timedelta(days=14)
+
+
+def breakout_then_dip():
+    """A breakout, a one-day dip through the stop, then a strong rise: the stop sells just before the gain."""
+    close = np.concatenate([np.linspace(2000, 2600, 99), [2800], [2300], np.linspace(2900, 3500, 20)])
+    volume = np.full(len(close), 1_000_000.0)
+    volume[99] = 3_000_000.0
+    frame = pd.DataFrame({"open": close, "high": close + 20, "low": close - 20, "close": close}, index=pd.bdate_range("2025-01-01", periods=len(close)))
+    frame.iloc[100, frame.columns.get_loc("open")] = 2800.0
+    return frame.assign(volume=volume, adj_close=close)
+
+
+def test_holding_without_the_stop_and_target_rides_out_a_dip():
+    prices = {"AAAA": breakout_then_dip()}
+    day = breakout_then_dip().index[99]
+    with_exits, held = dict(short_trades(prices))[day], dict(short_trades(prices, exits=False))[day]
+    assert with_exits < 0 < held
+    # Bought at the next open and sold at the close of the tenth trading day
+    assert held == pytest.approx(net_return(2800, breakout_then_dip()["close"].iloc[109]))
+
+
+def test_any_day_trades_can_be_held_without_exits_too():
+    prices = {"AAAA": breakout_then_dip()}
+    assert len(any_day_trades(prices, exits=False)) == len(any_day_trades(prices))
+    assert any_day_trades(prices, exits=False) != any_day_trades(prices)

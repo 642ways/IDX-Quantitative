@@ -261,7 +261,7 @@ def full_page():
         "insights": {"long_odds": {"prob": 0.5, "drivers": [{"feature": "ret_1m"}]}, "similar": {"examples": [1, 2]}},
         "events": {"earnings": {"next": "2027-01-26", "days": 79, "estimated": False, "last": "2026-10-27"}, "dividend": {"last": {}}},
         "news": {"tone": 0.4, "count": 12, "items": [{"title": "x"}] * 8},
-        "plays": [{"kind": "long", "monte_carlo": {"chart": {"paths": [1] * 60}}}],
+        "plays": [{"kind": "long", "entry_low": 7900, "entry_high": 8000, "monte_carlo": {"chart": {"paths": [1] * 60}}}],
         "pairs": [{"with": "BBRI"}],
         "years": [{"year": "2025"}],
         "diffusion": {"role": "leader", "path": {"weeks": [1] * 13}},
@@ -282,6 +282,7 @@ def test_today_carries_short_stock_summaries_and_the_stock_page_the_full_one(sto
         "events": {"earnings": {"next": "2027-01-26", "days": 79, "estimated": False}},
         "news": {"tone": 0.4, "count": 12},
         "plays": [{"kind": "long"}],
+        "dcf": None,
     }
     assert client_for(store).get("/api/stock/BBCA").json()["news"]["items"]
 
@@ -290,3 +291,21 @@ def test_a_stock_missing_parts_still_gets_a_summary(store):
     store.save_snapshot("2026-10-30", snapshot())
     summary = client_for(store).get("/api/today").json()["stocks"]["BBCA"]
     assert summary["plays"] == [] and summary["news"] is None and summary["insights"] is None
+
+
+def test_summary_carries_the_dcf_for_the_screener_and_the_picks(store):
+    dcf = {"base": 9000.0, "low": 7000.0, "high": 11000.0, "upside": 0.125, "position": "inside", "doubts": ["loss"], "cash": 500.0}
+    store.save_snapshot("2026-10-30", snapshot(stocks={"BBCA": full_page() | {"dcf": dcf}}))
+    summary = client_for(store).get("/api/today").json()["stocks"]["BBCA"]
+    assert summary["dcf"] == {"base": 9000.0, "upside": 0.125, "position": "inside", "weak": True}
+
+
+def test_a_stock_without_a_dcf_value_has_none_in_its_summary(store):
+    store.save_snapshot("2026-10-30", snapshot(stocks={"BBCA": full_page() | {"dcf": {"base": None, "reason": "No cash"}}}))
+    assert client_for(store).get("/api/today").json()["stocks"]["BBCA"]["dcf"] is None
+
+
+def test_stock_page_carries_the_checklist(store):
+    store.save_snapshot("2026-10-30", snapshot(regime={"label": "Stressed", "stress_prob": 0.9}))
+    checklist = client_for(store).get("/api/stock/BBCA").json()["checklist"]
+    assert {"key": "market", "status": "careful"}.items() <= next(row for row in checklist if row["key"] == "market").items()

@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from idxquant.config import CONFIG
-from idxquant.dcf import fair_value, present_value
+from idxquant.dcf import fair_value, implied_growth, present_value
 
 
 def year(as_of, cash, **extra):
@@ -115,3 +115,43 @@ def test_a_missing_value_says_why(funda, extra, sector, word):
     result = fair_value(funda, figures(**extra), 80.0, None, sector, CONFIG)
     assert result["base"] is None
     assert word in result["reason"]
+
+
+def test_implied_growth_is_the_growth_that_makes_the_value_equal_the_price():
+    growth = implied_growth(10.0, 150.0)
+    value, _ = present_value(10.0, growth, CONFIG.dcf_discount, CONFIG.dcf_terminal_growth)
+    assert value == pytest.approx(150.0, rel=1e-4)
+
+
+def test_a_price_no_growth_can_explain_has_no_implied_growth():
+    assert implied_growth(10.0, 1e6) is None
+    assert implied_growth(10.0, 0.01) is None
+
+
+def test_fair_value_carries_the_growth_todays_price_needs():
+    result = fair_value(report(100.0, 100.0, 100.0), figures(), 80.0, None, "Industrial")
+    assert result["implied_growth"] == pytest.approx(implied_growth(10.0, 80.0))
+
+
+@pytest.mark.parametrize(("close", "position"), [(1.0, "below"), (None, "inside"), (1e6, "above")])
+def test_position_says_where_the_price_sits_against_the_range(close, position):
+    base = fair_value(report(100.0, 100.0, 100.0), figures(), 80.0, None, "Industrial")["base"]
+    result = fair_value(report(100.0, 100.0, 100.0), figures(), close or base, None, "Industrial")
+    assert result["position"] == position
+
+
+@pytest.mark.parametrize(
+    ("eps", "sector", "doubts"),
+    [
+        (10.0, "Industrial", []),
+        (-5.0, "Industrial", ["loss"]),
+        (2.0, "Industrial", ["mismatch"]),
+        (30.0, "Industrial", ["mismatch"]),
+        (10.0, "Coal", ["runs_out"]),
+        (None, "Industrial", []),
+        (30.0, "Banks", []),  # Banks are valued on dividends, so cash flow against profit says nothing
+    ],
+)
+def test_doubts_list_why_a_value_is_weak(eps, sector, doubts):
+    result = fair_value(report(100.0, 100.0, 100.0), figures(eps_idr=eps), 80.0, None, sector)
+    assert result["doubts"] == doubts

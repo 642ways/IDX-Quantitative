@@ -131,8 +131,8 @@ tbody tr[data-href]:hover { background: var(--accent-soft); }
 /* Today's picks: room for the stock name and the reason */
 .tablewrap.picks td:nth-child(2) { min-width: 170px; }
 .tablewrap.picks td:last-child { min-width: 240px; }
-/* Screener: ten columns have to fit, so cells are a little tighter and the stock name gets the room */
-.screener th, .screener td { padding: 8px 10px; }
+/* Screener: eleven columns have to fit, so cells are a little tighter and the stock name gets the room */
+.screener th, .screener td { padding: 8px; }
 .screener td:first-child { min-width: 170px; }
 .screener th { white-space: nowrap; }
 .tk { font-weight: 700; }
@@ -452,6 +452,25 @@ table.heat td.self { background: transparent; box-shadow: inset 0 0 0 1px var(--
 .heatscale { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 11px; }
 .heatscale i { width: 120px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--line), var(--accent)); }
 
+.overlapnote p { margin: 4px 0 6px; }
+.dcfline { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+
+/* P&L: the three averages have to fit a phone */
+table.shortcheck th { white-space: normal; vertical-align: bottom; }
+
+/* Watchlist star */
+.star { padding: 0 4px; border: none; background: none; color: var(--muted); font-size: 15px; line-height: 1; }
+.star[aria-pressed="true"] { background: none; color: var(--accent); }
+.star.worded { padding: 5px 12px; border: 1px solid var(--line); font-size: 13px; line-height: inherit; color: var(--text); }
+.star.worded[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.headright { display: flex; align-items: center; gap: 12px; }
+
+/* Stock page: before you buy */
+.checklist { list-style: none; margin: 0; padding: 0; }
+.checklist li { display: grid; grid-template-columns: 200px minmax(0, 1fr) 84px; gap: 4px 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+.checklist li:first-child { border-top: none; }
+.checklabel { font-weight: 500; }
+
 /* Stock page: earnings and dividends */
 .eventgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .eventgrid .tile { background: var(--bg); border: none; }
@@ -485,6 +504,8 @@ table.rotation tr.total th { border-top: 1px solid var(--line); }
 .screener th[aria-sort="ascending"], .screener th[aria-sort="descending"] { color: var(--text); }
 .screener td .tag { margin-top: 4px; }
 .screener td small { display: block; color: var(--muted); font-size: 11px; }
+.countrow { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.countrow .note { margin: 0; }
 .screener td.emptyrow { text-align: center; color: var(--muted); padding: 24px; }
 .toneword { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .screener .toneword { justify-content: flex-end; }
@@ -539,8 +560,7 @@ h3.subhead { font-size: 13px; margin: 4px 16px 0; }
 
 footer { max-width: 1120px; margin: 0 auto; padding: 8px 24px 32px; color: var(--muted); font-size: 12px; }
 
-@media (max-width: 960px) {
-  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1140px) {
   /* The screener scrolls sideways from here down, so its stock name stays pinned on the left */
   .screener th:first-child, .screener td:first-child {
     position: sticky;
@@ -549,6 +569,10 @@ footer { max-width: 1120px; margin: 0 auto; padding: 8px 24px 32px; color: var(-
     background: var(--surface);
     box-shadow: 1px 0 0 var(--line);
   }
+}
+
+@media (max-width: 960px) {
+  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 720px) {
@@ -560,6 +584,8 @@ footer { max-width: 1120px; margin: 0 auto; padding: 8px 24px 32px; color: var(-
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tile:first-child { grid-column: 1 / -1; }
   .eventgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .checklist li { grid-template-columns: minmax(0, 1fr) auto; }
+  .checklist li > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
   .overlapgrid { grid-template-columns: minmax(0, 1fr); }
   .flowgrid { grid-template-columns: minmax(0, 1fr); }
 }

@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from idxquant import pipeline, pnl
+from idxquant import checklist, pipeline, pnl
 from idxquant.config import CONFIG
 from idxquant.factors import MIN_SECTOR_SIZE
 from idxquant.history import price_history
@@ -87,6 +87,7 @@ def stock_summary(page: dict) -> dict:
     insights = page.get("insights")
     earnings = _pick(page, "events", "earnings")
     news = page.get("news")
+    dcf = page.get("dcf") or {}
     return {
         "ticker": page.get("ticker"),
         "name": page.get("name"),
@@ -98,6 +99,9 @@ def stock_summary(page: dict) -> dict:
         "events": None if not page.get("events") else {"earnings": None if not earnings else {key: earnings.get(key) for key in ("next", "days", "estimated")}},
         "news": None if not news else {"tone": news.get("tone"), "count": news.get("count")},
         "plays": [{"kind": play.get("kind")} for play in page.get("plays") or []],
+        "dcf": None
+        if dcf.get("base") is None
+        else {key: dcf.get(key) for key in ("base", "upside", "position")} | {"weak": bool(dcf.get("doubts"))},
     }
 
 
@@ -112,11 +116,12 @@ def today_payload(snapshot: dict | None, warnings: list[str] | None = None, refr
 
 
 def stock_payload(store, snapshot: dict | None, ticker: str) -> dict | None:
-    """The stock's page with its price history, read from the saved prices up to the results date."""
+    """The stock's page with its price history up to the results date, and its checks before buying."""
     page = (snapshot or EMPTY)["stocks"].get(ticker)
     if page is None:
         return None
-    return page | {"history": price_history(store.load_prices(ticker), until=snapshot.get("data_date"))}
+    history = price_history(store.load_prices(ticker), until=snapshot.get("data_date"))
+    return page | {"history": history, "checklist": checklist.build(page, snapshot)}
 
 
 def results_payload(store) -> dict:
